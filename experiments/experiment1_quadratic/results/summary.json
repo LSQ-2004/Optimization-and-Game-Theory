@@ -1,0 +1,55 @@
+{
+  "config": {
+    "steps": 500,
+    "lr": 0.05,
+    "weight_decay": 0.1,
+    "beta1": 0.9,
+    "beta2": 0.999,
+    "eps": 1e-08,
+    "initial_x": 5.0,
+    "initial_y": 5.0,
+    "seed": 0,
+    "results_dir": "D:\\无人中心\\优化与博弈\\experiments\\experiment1_quadratic\\results",
+    "no_plots": false
+  },
+  "summary": [
+    {
+      "algorithm": "Adam",
+      "final_x": 2.1000831267253416e-08,
+      "final_y": 2.100082867982161e-08,
+      "final_f_original": 2.227225771891872e-14,
+      "final_f_l2_objective": 2.2316361204876465e-14,
+      "final_param_norm": 2.9699658569668215e-08,
+      "final_distance_to_opt": 2.9699658569668215e-08,
+      "final_grad_norm_original": 2.100187869526461e-06,
+      "min_f_original": 5.536845018027698e-18,
+      "min_f_step": 451
+    },
+    {
+      "algorithm": "Adam+L2",
+      "final_x": 2.10008310296565e-08,
+      "final_y": 2.100082867979492e-08,
+      "final_f_original": 2.2272257713872933e-14,
+      "final_f_l2_objective": 2.2316361199331647e-14,
+      "final_param_norm": 2.969965840164294e-08,
+      "final_distance_to_opt": 2.969965840164294e-08,
+      "final_grad_norm_original": 2.100187869521416e-06,
+      "min_f_original": 5.536843726511434e-18,
+      "min_f_step": 451
+    },
+    {
+      "algorithm": "AdamW",
+      "final_x": 3.131285506676659e-10,
+      "final_y": 3.1312854900521883e-10,
+      "final_f_original": 4.9514991547273034e-18,
+      "final_f_l2_objective": 4.961304103599571e-18,
+      "final_param_norm": 4.428306419449164e-10,
+      "final_distance_to_opt": 4.428306419449164e-10,
+      "final_grad_norm_original": 3.131442050414442e-08,
+      "min_f_original": 5.906122823740076e-20,
+      "min_f_step": 472
+    }
+  ],
+  "objective": "f(x,y)=0.5*(x^2+100*y^2)",
+  "notes": "Adam+L2 adds 0.5*lambda*||theta||^2 to the objective and feeds its gradient to Adam. AdamW uses the plain gradient for moments and applies decoupled weight decay. f_l2_objective is a common diagnostic; it is the actual objective only for Adam+L2."
+}

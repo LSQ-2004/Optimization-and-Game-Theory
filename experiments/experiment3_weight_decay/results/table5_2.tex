@@ -1,0 +1,27 @@
+\begin{table}[htbp]
+  \centering
+  \caption{不同权重衰减系数下 Adam+L2 与 AdamW 的最终结果（10 个 Epoch，单次随机种子）}
+  \label{tab:wd-sensitivity}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{clccc}
+    \toprule
+    $\lambda$ & 算法 & 测试损失 & 测试准确率(\%) & 泛化间隙(\%) \\
+    \midrule
+    0 & Adam+L2 & 0.3343 & 89.14 & 4.91 \\
+     & AdamW & 0.3343 & 89.14 & 4.91 \\
+    \midrule
+    $10^{-5}$ & Adam+L2 & 0.3248 & 89.77 & 4.37 \\
+     & AdamW & 0.3343 & 89.14 & 4.91 \\
+    \midrule
+    $10^{-4}$ & Adam+L2 & 0.3261 & 89.59 & 4.73 \\
+     & AdamW & 0.3308 & 89.48 & 4.59 \\
+    \midrule
+    $10^{-3}$ & Adam+L2 & 0.3145 & 89.54 & 4.21 \\
+     & AdamW & 0.3355 & 89.25 & 4.81 \\
+    \midrule
+    $10^{-2}$ & Adam+L2 & 0.4184 & 85.81 & 2.82 \\
+     & AdamW & 0.3273 & 89.46 & 4.76 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

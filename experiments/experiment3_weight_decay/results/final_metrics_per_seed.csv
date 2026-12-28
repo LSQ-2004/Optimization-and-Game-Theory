@@ -1,0 +1,11 @@
+weight_decay,method,method_label,seed,test_loss,test_acc,train_acc,train_loss,generalization_gap,metrics_path
+0.0,adam_l2,Adam+L2,42,0.33431723713874817,89.14,94.05,0.17194828391075134,4.909999999999997,D:\无人中心\优化与博弈\experiments\experiment3_weight_decay\results\lam_0\seed_42\adam_l2\metrics.json
+0.0,adamw,AdamW,42,0.33431723713874817,89.14,94.05,0.17194828391075134,4.909999999999997,D:\无人中心\优化与博弈\experiments\experiment3_weight_decay\results\lam_0\seed_42\adamw\metrics.json
+0.01,adam_l2,Adam+L2,42,0.41843247413635254,85.81,88.632,0.3302544355392456,2.8220000000000027,D:\无人中心\优化与博弈\experiments\experiment3_weight_decay\results\lam_1e-02\seed_42\adam_l2\metrics.json
+0.01,adamw,AdamW,42,0.32731232047080994,89.46,94.218,0.16946803033351898,4.75800000000001,D:\无人中心\优化与博弈\experiments\experiment3_weight_decay\results\lam_1e-02\seed_42\adamw\metrics.json
+0.001,adam_l2,Adam+L2,42,0.3144840598106384,89.54,93.746,0.18308523297309875,4.205999999999989,D:\无人中心\优化与博弈\experiments\experiment3_weight_decay\results\lam_1e-03\seed_42\adam_l2\metrics.json
+0.001,adamw,AdamW,42,0.3354766368865967,89.25,94.064,0.17371995747089386,4.813999999999993,D:\无人中心\优化与博弈\experiments\experiment3_weight_decay\results\lam_1e-03\seed_42\adamw\metrics.json
+0.0001,adam_l2,Adam+L2,42,0.3260582387447357,89.59,94.324,0.1670461744070053,4.733999999999995,D:\无人中心\优化与博弈\experiments\experiment3_weight_decay\results\lam_1e-04\seed_42\adam_l2\metrics.json
+0.0001,adamw,AdamW,42,0.3307868242263794,89.48,94.068,0.1726786345243454,4.587999999999994,D:\无人中心\优化与博弈\experiments\experiment3_weight_decay\results\lam_1e-04\seed_42\adamw\metrics.json
+1e-05,adam_l2,Adam+L2,42,0.32476428151130676,89.77,94.138,0.1697913557291031,4.368000000000009,D:\无人中心\优化与博弈\experiments\experiment3_weight_decay\results\lam_1e-05\seed_42\adam_l2\metrics.json
+1e-05,adamw,AdamW,42,0.33431723713874817,89.14,94.05,0.17194828391075134,4.909999999999997,D:\无人中心\优化与博弈\experiments\experiment3_weight_decay\results\lam_1e-05\seed_42\adamw\metrics.json

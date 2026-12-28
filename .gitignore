@@ -1,0 +1,19 @@
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Local Python dependencies
+experiments/.pydeps/
+
+# Datasets
+experiments/data/
+
+# Model checkpoints
+*.pt
+*.pth
+*.ckpt
+
+# Local wheel cache
+_wheelhouse/

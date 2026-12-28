@@ -1,0 +1,59 @@
+{
+  "arguments": {
+    "method": "adamw",
+    "seed": 42,
+    "epochs": 10,
+    "batch_size": 128,
+    "eval_batch_size": 512,
+    "lr": 0.001,
+    "weight_decay": 0.0,
+    "beta1": 0.9,
+    "beta2": 0.999,
+    "eps": 1e-08,
+    "num_workers": 0,
+    "loader": "memory",
+    "deterministic": true,
+    "data_root": "D:\\无人中心\\优化与博弈\\experiments\\data",
+    "output_root": "D:\\无人中心\\优化与博弈\\experiments\\experiment3_weight_decay\\results\\lam_0",
+    "device": "auto",
+    "amp": true,
+    "download": false,
+    "max_train_samples": 0,
+    "max_test_samples": 0,
+    "init_checkpoint": null,
+    "no_checkpoint": false,
+    "overwrite": false,
+    "log_level": "INFO"
+  },
+  "method_label": "AdamW",
+  "model": "ResNet-18 (3x3 stem, stride 1, no maxpool, 10 classes)",
+  "dataset": "CIFAR-10",
+  "decay_parameter_count": 11164352,
+  "no_decay_parameter_count": 9610,
+  "total_parameter_count": 11173962,
+  "decay_policy": "weight decay/L2 applied only to parameters with ndim > 1 (bias and BatchNorm excluded)",
+  "initialization_checkpoint": "D:\\无人中心\\优化与博弈\\experiments\\experiment3_weight_decay\\results\\lam_0\\_initializations\\resnet18_seed42.pt",
+  "run_dir": "D:\\无人中心\\优化与博弈\\experiments\\experiment3_weight_decay\\results\\lam_0\\seed_42\\adamw",
+  "device": "cuda",
+  "amp_enabled": true,
+  "scheduler": "CosineAnnealingLR(T_max=epochs, eta_min=0)",
+  "data_pipeline": "memory",
+  "deterministic": true,
+  "environment": {
+    "python": "3.12.3 | packaged by conda-forge | (main, Apr 15 2024, 18:20:11) [MSC v.1938 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "torch": "2.6.0+cu118",
+    "torchvision": "0.21.0+cu118",
+    "cuda_available": true,
+    "cuda_version": "11.8",
+    "cudnn_version": 90100,
+    "device_count": 1,
+    "gpu_names": [
+      "NVIDIA GeForce RTX 3050 Laptop GPU"
+    ],
+    "gpu_memory_gb": [
+      4.0
+    ]
+  }
+}

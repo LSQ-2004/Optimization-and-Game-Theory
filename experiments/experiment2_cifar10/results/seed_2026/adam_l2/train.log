@@ -1,0 +1,35 @@
+2026-12-27 21:11:38,273 INFO Starting run: method=adam_l2 seed=2026 epochs=30
+2026-12-27 21:11:38,274 INFO Arguments: {'method': 'adam_l2', 'seed': 2026, 'epochs': 30, 'batch_size': 128, 'eval_batch_size': 512, 'lr': 0.001, 'weight_decay': 0.0001, 'beta1': 0.9, 'beta2': 0.999, 'eps': 1e-08, 'num_workers': 0, 'loader': 'memory', 'deterministic': True, 'data_root': WindowsPath('D:/无人中心/优化与博弈/experiments/data'), 'output_root': WindowsPath('D:/无人中心/优化与博弈/experiments/experiment2_cifar10/results'), 'device': 'auto', 'amp': True, 'download': False, 'max_train_samples': 0, 'max_test_samples': 0, 'init_checkpoint': None, 'no_checkpoint': False, 'overwrite': False, 'log_level': 'INFO'}
+2026-12-27 21:11:38,314 INFO Device: cuda | AMP: True
+2026-12-27 21:11:40,357 INFO Parameters: total=11173962 decay=11164352 no_decay=9610
+2026-12-27 21:12:28,658 INFO epoch 001/030 | train loss 1.0708 acc 62.59 | test loss 1.0916 acc 61.77 | gap 0.82 | lr 1.000e-03 | 48.2s
+2026-12-27 21:13:15,144 INFO epoch 002/030 | train loss 0.9178 acc 67.52 | test loss 0.9536 acc 66.77 | gap 0.75 | lr 9.973e-04 | 46.4s
+2026-12-27 21:14:01,624 INFO epoch 003/030 | train loss 0.7766 acc 73.52 | test loss 0.8217 acc 72.82 | gap 0.70 | lr 9.891e-04 | 46.4s
+2026-12-27 21:14:48,036 INFO epoch 004/030 | train loss 0.7200 acc 76.38 | test loss 0.7889 acc 75.12 | gap 1.26 | lr 9.755e-04 | 46.3s
+2026-12-27 21:15:34,552 INFO epoch 005/030 | train loss 0.5767 acc 80.71 | test loss 0.6502 acc 78.83 | gap 1.88 | lr 9.568e-04 | 46.4s
+2026-12-27 21:16:20,847 INFO epoch 006/030 | train loss 0.6257 acc 79.70 | test loss 0.7176 acc 77.53 | gap 2.17 | lr 9.330e-04 | 46.3s
+2026-12-27 21:17:07,366 INFO epoch 007/030 | train loss 0.4234 acc 85.48 | test loss 0.5153 acc 82.90 | gap 2.58 | lr 9.045e-04 | 46.4s
+2026-12-27 21:17:53,730 INFO epoch 008/030 | train loss 0.4301 acc 85.38 | test loss 0.5317 acc 82.81 | gap 2.57 | lr 8.716e-04 | 46.4s
+2026-12-27 21:18:40,162 INFO epoch 009/030 | train loss 0.3871 acc 86.73 | test loss 0.4845 acc 84.11 | gap 2.62 | lr 8.346e-04 | 46.3s
+2026-12-27 21:19:26,628 INFO epoch 010/030 | train loss 0.3117 acc 89.21 | test loss 0.4295 acc 85.89 | gap 3.32 | lr 7.939e-04 | 46.4s
+2026-12-27 21:20:13,018 INFO epoch 011/030 | train loss 0.3565 acc 88.32 | test loss 0.4870 acc 85.36 | gap 2.96 | lr 7.500e-04 | 46.4s
+2026-12-27 21:20:59,594 INFO epoch 012/030 | train loss 0.2400 acc 91.79 | test loss 0.3713 acc 87.68 | gap 4.11 | lr 7.034e-04 | 46.5s
+2026-12-27 21:21:45,933 INFO epoch 013/030 | train loss 0.3505 acc 88.34 | test loss 0.4989 acc 84.54 | gap 3.80 | lr 6.545e-04 | 46.3s
+2026-12-27 21:22:32,280 INFO epoch 014/030 | train loss 0.2126 acc 92.63 | test loss 0.3691 acc 88.66 | gap 3.97 | lr 6.040e-04 | 46.2s
+2026-12-27 21:23:18,703 INFO epoch 015/030 | train loss 0.1812 acc 93.73 | test loss 0.3472 acc 89.12 | gap 4.61 | lr 5.523e-04 | 46.3s
+2026-12-27 21:24:05,053 INFO epoch 016/030 | train loss 0.1564 acc 94.60 | test loss 0.3357 acc 89.48 | gap 5.12 | lr 5.000e-04 | 46.2s
+2026-12-27 21:24:51,412 INFO epoch 017/030 | train loss 0.1559 acc 94.54 | test loss 0.3471 acc 89.30 | gap 5.24 | lr 4.477e-04 | 46.4s
+2026-12-27 21:25:37,851 INFO epoch 018/030 | train loss 0.1114 acc 96.20 | test loss 0.3157 acc 90.21 | gap 5.99 | lr 3.960e-04 | 46.3s
+2026-12-27 21:26:24,235 INFO epoch 019/030 | train loss 0.0974 acc 96.63 | test loss 0.2959 acc 91.06 | gap 5.57 | lr 3.455e-04 | 46.3s
+2026-12-27 21:27:10,668 INFO epoch 020/030 | train loss 0.0808 acc 97.19 | test loss 0.3031 acc 91.11 | gap 6.08 | lr 2.966e-04 | 46.3s
+2026-12-27 21:27:57,093 INFO epoch 021/030 | train loss 0.0661 acc 97.70 | test loss 0.3050 acc 91.39 | gap 6.31 | lr 2.500e-04 | 46.3s
+2026-12-27 21:28:43,621 INFO epoch 022/030 | train loss 0.0498 acc 98.30 | test loss 0.3101 acc 91.84 | gap 6.46 | lr 2.061e-04 | 46.4s
+2026-12-27 21:29:30,429 INFO epoch 023/030 | train loss 0.0376 acc 98.73 | test loss 0.3079 acc 92.37 | gap 6.36 | lr 1.654e-04 | 46.7s
+2026-12-27 21:30:17,042 INFO epoch 024/030 | train loss 0.0275 acc 99.08 | test loss 0.3008 acc 92.44 | gap 6.64 | lr 1.284e-04 | 46.5s
+2026-12-27 21:31:03,664 INFO epoch 025/030 | train loss 0.0209 acc 99.29 | test loss 0.2989 acc 92.65 | gap 6.64 | lr 9.549e-05 | 46.5s
+2026-12-27 21:31:50,104 INFO epoch 026/030 | train loss 0.0173 acc 99.42 | test loss 0.3087 acc 92.62 | gap 6.80 | lr 6.699e-05 | 46.4s
+2026-12-27 21:32:36,607 INFO epoch 027/030 | train loss 0.0118 acc 99.62 | test loss 0.3054 acc 92.82 | gap 6.80 | lr 4.323e-05 | 46.4s
+2026-12-27 21:33:23,118 INFO epoch 028/030 | train loss 0.0099 acc 99.67 | test loss 0.3164 acc 92.90 | gap 6.77 | lr 2.447e-05 | 46.4s
+2026-12-27 21:34:09,537 INFO epoch 029/030 | train loss 0.0089 acc 99.73 | test loss 0.3168 acc 92.98 | gap 6.75 | lr 1.093e-05 | 46.3s
+2026-12-27 21:34:56,021 INFO epoch 030/030 | train loss 0.0079 acc 99.74 | test loss 0.3158 acc 93.04 | gap 6.70 | lr 2.739e-06 | 46.4s
+2026-12-27 21:34:56,110 INFO Finished run in 1395.7s. Best test acc 93.04 at epoch 30.

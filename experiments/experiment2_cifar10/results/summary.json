@@ -1,0 +1,109 @@
+{
+  "results_root": "D:\\无人中心\\优化与博弈\\experiments\\experiment2_cifar10\\results",
+  "methods": [
+    "adam",
+    "adam_l2",
+    "adamw"
+  ],
+  "n_runs": 9,
+  "summary": [
+    {
+      "method": "adam",
+      "method_label": "Adam",
+      "n_seeds": 3,
+      "train_loss_mean": 0.010723859692613233,
+      "train_loss_std": 4.91558830686615e-05,
+      "train_loss_count": 3,
+      "train_acc_mean": 99.67866666666667,
+      "train_acc_std": 0.011015141094568142,
+      "train_acc_count": 3,
+      "test_loss_mean": 0.3411521812280019,
+      "test_loss_std": 0.009783347724571309,
+      "test_loss_count": 3,
+      "test_acc_mean": 92.30333333333333,
+      "test_acc_std": 0.12897028081435646,
+      "test_acc_count": 3,
+      "generalization_gap_mean": 7.375333333333335,
+      "generalization_gap_std": 0.12198907054869579,
+      "generalization_gap_count": 3,
+      "train_objective_mean": 0.010723859692613233,
+      "train_objective_std": 4.91558830686615e-05,
+      "train_objective_count": 3
+    },
+    {
+      "method": "adam_l2",
+      "method_label": "Adam+L2",
+      "n_seeds": 3,
+      "train_loss_mean": 0.008243961570163499,
+      "train_loss_std": 0.0006775565249074525,
+      "train_loss_count": 3,
+      "train_acc_mean": 99.74666666666667,
+      "train_acc_std": 0.022120880030712546,
+      "train_acc_count": 3,
+      "test_loss_mean": 0.32950074474016827,
+      "test_loss_std": 0.017542182512305472,
+      "test_loss_count": 3,
+      "test_acc_mean": 92.83666666666666,
+      "test_acc_std": 0.2159475244899453,
+      "test_acc_count": 3,
+      "generalization_gap_mean": 6.909999999999997,
+      "generalization_gap_std": 0.23116228066014685,
+      "generalization_gap_count": 3,
+      "train_objective_mean": 0.16955670794794953,
+      "train_objective_std": 0.002346594355913761,
+      "train_objective_count": 3
+    },
+    {
+      "method": "adamw",
+      "method_label": "AdamW",
+      "n_seeds": 3,
+      "train_loss_mean": 0.010331618599593567,
+      "train_loss_std": 0.0008057339600052331,
+      "train_loss_count": 3,
+      "train_acc_mean": 99.69666666666667,
+      "train_acc_std": 0.022030282189141014,
+      "train_acc_count": 3,
+      "test_loss_mean": 0.3409961561361949,
+      "test_loss_std": 0.005097489087294802,
+      "test_loss_count": 3,
+      "test_acc_mean": 92.40333333333332,
+      "test_acc_std": 0.08736894948054928,
+      "test_acc_count": 3,
+      "generalization_gap_mean": 7.2933333333333366,
+      "generalization_gap_std": 0.07500222218929718,
+      "generalization_gap_count": 3,
+      "train_objective_mean": 0.010331618599593567,
+      "train_objective_std": 0.0008057339600052331,
+      "train_objective_count": 3
+    }
+  ],
+  "paired_differences": [
+    {
+      "seed": 42,
+      "adamw_minus_adam_test_acc": 0.21999999999999886,
+      "adamw_minus_adam_l2_test_acc": -0.480000000000004,
+      "adam_l2_minus_adam_test_acc": 0.7000000000000028,
+      "adamw_minus_adam_generalization_gap": -0.21399999999999864,
+      "adamw_minus_adam_l2_generalization_gap": 0.4280000000000115,
+      "adam_l2_minus_adam_generalization_gap": -0.6420000000000101
+    },
+    {
+      "seed": 123,
+      "adamw_minus_adam_test_acc": -0.0799999999999983,
+      "adamw_minus_adam_l2_test_acc": -0.28000000000000114,
+      "adam_l2_minus_adam_test_acc": 0.20000000000000284,
+      "adamw_minus_adam_generalization_gap": 0.09999999999999432,
+      "adamw_minus_adam_l2_generalization_gap": 0.2079999999999984,
+      "adam_l2_minus_adam_generalization_gap": -0.10800000000000409
+    },
+    {
+      "seed": 2026,
+      "adamw_minus_adam_test_acc": 0.1599999999999966,
+      "adamw_minus_adam_l2_test_acc": -0.5400000000000063,
+      "adam_l2_minus_adam_test_acc": 0.7000000000000028,
+      "adamw_minus_adam_generalization_gap": -0.1319999999999908,
+      "adamw_minus_adam_l2_generalization_gap": 0.51400000000001,
+      "adam_l2_minus_adam_generalization_gap": -0.6460000000000008
+    }
+  ]
+}

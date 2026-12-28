@@ -1,0 +1,16 @@
+2026-12-27 22:46:53,557 INFO Starting run: method=adam_l2 seed=42 epochs=10
+2026-12-27 22:46:53,557 INFO Arguments: {'method': 'adam_l2', 'seed': 42, 'epochs': 10, 'batch_size': 128, 'eval_batch_size': 512, 'lr': 0.001, 'weight_decay': 0.001, 'beta1': 0.9, 'beta2': 0.999, 'eps': 1e-08, 'num_workers': 0, 'loader': 'memory', 'deterministic': True, 'data_root': WindowsPath('D:/无人中心/优化与博弈/experiments/data'), 'output_root': WindowsPath('D:/无人中心/优化与博弈/experiments/experiment3_weight_decay/results/lam_1e-03'), 'device': 'auto', 'amp': True, 'download': False, 'max_train_samples': 0, 'max_test_samples': 0, 'init_checkpoint': None, 'no_checkpoint': False, 'overwrite': False, 'log_level': 'INFO'}
+2026-12-27 22:46:53,604 INFO Device: cuda | AMP: True
+2026-12-27 22:46:53,800 INFO Created shared initialization: D:\无人中心\优化与博弈\experiments\experiment3_weight_decay\results\lam_1e-03\_initializations\resnet18_seed42.pt
+2026-12-27 22:46:55,705 INFO Parameters: total=11173962 decay=11164352 no_decay=9610
+2026-12-27 22:47:43,250 INFO epoch 001/010 | train loss 1.4472 acc 51.33 | test loss 1.4791 acc 50.07 | gap 1.26 | lr 1.000e-03 | 47.4s
+2026-12-27 22:48:29,915 INFO epoch 002/010 | train loss 0.9044 acc 68.63 | test loss 0.9422 acc 67.21 | gap 1.42 | lr 9.755e-04 | 46.6s
+2026-12-27 22:49:16,601 INFO epoch 003/010 | train loss 0.8485 acc 71.13 | test loss 0.8837 acc 69.91 | gap 1.22 | lr 9.045e-04 | 46.6s
+2026-12-27 22:50:03,447 INFO epoch 004/010 | train loss 0.7737 acc 73.61 | test loss 0.8153 acc 72.65 | gap 0.96 | lr 7.939e-04 | 46.7s
+2026-12-27 22:50:50,170 INFO epoch 005/010 | train loss 0.8752 acc 73.68 | test loss 0.9310 acc 72.18 | gap 1.50 | lr 6.545e-04 | 46.7s
+2026-12-27 22:51:37,015 INFO epoch 006/010 | train loss 0.5388 acc 81.01 | test loss 0.6135 acc 79.51 | gap 1.50 | lr 5.000e-04 | 46.7s
+2026-12-27 22:52:23,834 INFO epoch 007/010 | train loss 0.4969 acc 82.98 | test loss 0.5914 acc 80.96 | gap 2.02 | lr 3.455e-04 | 46.7s
+2026-12-27 22:53:10,649 INFO epoch 008/010 | train loss 0.4556 acc 84.03 | test loss 0.5728 acc 81.08 | gap 2.95 | lr 2.061e-04 | 46.7s
+2026-12-27 22:53:57,407 INFO epoch 009/010 | train loss 0.2283 acc 92.21 | test loss 0.3547 acc 88.67 | gap 3.54 | lr 9.549e-05 | 46.7s
+2026-12-27 22:54:44,204 INFO epoch 010/010 | train loss 0.1831 acc 93.75 | test loss 0.3145 acc 89.54 | gap 4.21 | lr 2.447e-05 | 46.7s
+2026-12-27 22:54:44,286 INFO Finished run in 468.6s. Best test acc 89.54 at epoch 10.

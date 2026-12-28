@@ -1,0 +1,17 @@
+{
+  "epoch": 28,
+  "train_loss": 0.011192787438631058,
+  "train_acc": 99.69,
+  "test_loss": 0.3303276300430298,
+  "test_acc": 92.63,
+  "generalization_gap": 7.060000000000002,
+  "train_batch_loss": 0.021262073889374733,
+  "train_batch_acc": 99.292,
+  "train_l2_penalty": 1.8437699600219728,
+  "train_objective": 0.011192787438631058,
+  "lr": 2.447174185242324e-05,
+  "epoch_time_sec": 44.815206500003114,
+  "elapsed_sec": 1265.9980163000291,
+  "train_eval_samples": 50000,
+  "test_eval_samples": 10000
+}

@@ -1,0 +1,61 @@
+\chapter{引言}
+\label{chap:introduction}
+
+\section{研究背景}
+\label{sec:background}
+
+深度学习的发展和模型规模的扩大相互推动。卷积神经网络在图像分类任务上的成功，使参数量从百万级上升到千万级；Transformer又将这一趋势推进到数十亿乃至千亿参数，训练过程也随之变成高维、非凸且对算力十分敏感的参数搜索问题。面对这样的优化问题，算法不只要保证每一步迭代方向有效，还要在有限算力预算内控制随机梯度噪声、数值误差和超参数漂移；优化器因此不再只是实现细节，它会直接影响训练能否收敛、收敛到何种解，以及这个解在未见数据上的表现\cite{bottou2018optimization}。
+
+在这类问题中，随机梯度下降（SGD）是最基础的优化算法。它每次迭代都会抽取小批量样本，用样本梯度的均值估计总体梯度，并沿负梯度方向更新参数。配合动量项后，SGD可以缓解随机梯度噪声，在大型视觉任务中表现出较好的泛化能力；不过，SGD对所有坐标使用同一个学习率，有效步长同时受到梯度尺度、批大小、动量系数和权重衰减的制约；当不同层或不同参数的梯度尺度相差较大时，只用单一学习率就很难同时适配所有坐标；学习率、批大小与权重衰减之间的耦合，也会让调参过程依赖经验。
+
+Adam正是为了解决这个问题\cite{kingma2014adam}。它维护梯度一阶矩和二阶矩的指数移动平均，用一阶矩确定更新方向，用二阶矩估计每个坐标的梯度尺度，这样给不同坐标分配不同的有效步长。与SGD相比，Adam对梯度尺度差异更不敏感，在稀疏梯度、动态范围较大的参数和早期训练阶段，通常表现出更快的下降速度；这些性质让Adam成为语言模型、生成模型和视觉Transformer的常用优化器。
+
+自适应步长也带来了新的问题。已有研究观察到，在某些图像分类任务上，Adam的测试性能不如经过良好调参的SGD与动量方法\cite{wilson2017marginal}；另一些工作则把原因归结为权重衰减的实现方式，而不是自适应矩估计本身\cite{loshchilov2017decoupled}；这种分歧说明，在讨论自适应优化算法的泛化表现时，不能只比较一阶、二阶矩的公式，还必须考察正则化项以何种方式进入参数更新；权重衰减在SGD中表现为简单的参数收缩，在Adam中却可能被自适应分母重新缩放，这一差异是理解AdamW的起点。
+
+\section{Adam算法存在的问题}
+\label{sec:adam-issues}
+
+在Adam中，L2正则化通常被写成目标函数里的一项附加项
+\begin{equation}
+  L_{\mathrm{reg}}(\theta)=L(\theta)+\frac{\lambda}{2}\|\theta\|_2^2,
+  \label{eq:intro-l2}
+\end{equation}
+相应的随机梯度变为$g_t^{\mathrm{reg}}=g_t+\lambda\theta_t$，再送入一阶矩和二阶矩估计；对SGD来说，这种做法与直接在参数上施加权重衰减是等价的：
+\begin{equation}
+  \theta_{t+1}
+  =\theta_t-\eta\left(g_t+\lambda\theta_t\right)
+  =(1-\eta\lambda)\theta_t-\eta g_t.
+  \label{eq:intro-sgd-equiv}
+\end{equation}
+正则化梯度产生的$\eta\lambda\theta_t$项，正好对应参数按比例$1-\eta\lambda$收缩。正则化系数与学习率的乘积决定收缩强度，两者可以用重新标定系数建立对应关系。
+
+在Adam中，这个对应关系被自适应分母打断；如果把$m_t^{\mathrm{reg}}$和$s_t^{\mathrm{reg}}$记作含正则化梯度的一阶、二阶矩，则第$i$个坐标的更新大致为
+\begin{equation}
+  \theta_{t+1,i}
+  \approx \theta_{t,i}
+  -\eta\frac{\mathbb{E}[g_{t,i}]+\lambda\theta_{t,i}}
+  {\sqrt{\mathbb{E}[(g_{t,i}+\lambda\theta_{t,i})^2]}+\varepsilon}.
+  \label{eq:intro-adam-l2}
+\end{equation}
+分子中的$\lambda\theta_{t,i}$会被分母缩放，分母本身又包含$\lambda^2\theta_{t,i}^2$和历史梯度的二阶矩。正则化项不再产生一个与梯度无关的固定收缩，而是同时改变更新方向和有效步长。梯度越小的坐标，分母越容易被正则化项主导；梯度尺度差异越大，各坐标受到的实际惩罚就越不均匀；所以，把Adam中的L2实现当作权重衰减，通常不能得到与AdamW相同的参数轨迹\cite{loshchilov2017decoupled,zhang2018three}。
+
+这种差别并不只是公式写法上的不同。它让正则化强度与学习率、$\beta_2$、数值稳定项以及批大小相互耦合：调整学习率会改变有效权重衰减，调整权重衰减又会改变二阶矩的估计；对层数多、梯度尺度差异大的网络，这种耦合增加了超参数搜索的维度，也让“权重衰减系数”这一概念失去清晰的物理解释；AdamW的设计目标，正是把权重收缩从自适应梯度步骤中分离出来。
+
+\section{AdamW的提出及研究意义}
+\label{sec:adamw-motivation}
+
+Loshchilov和Hutter在ICLR 2019上提出了解耦权重衰减（decoupled weight decay），给出AdamW的更新规则\cite{loshchilov2017decoupled}：
+\begin{equation}
+  \theta_{t+1}
+  =(1-\eta\lambda)\theta_t
+  -\eta\frac{\hat m_t}{\sqrt{\hat s_t}+\varepsilon}.
+  \label{eq:intro-adamw}
+\end{equation}
+其中，$\hat m_t$和$\hat s_t$是由普通梯度（不含$\lambda\theta_t$）得到的一阶、二阶矩估计；与Adam的L2实现相比，式~\eqref{eq:intro-adamw} 把权重衰减写成独立于矩估计的乘性收缩；与直接对目标函数加L2相比，它没有让正则化梯度进入$m_t$和$s_t$。原论文在CIFAR-10和ImageNet32上的实验说明，解耦后，最优权重衰减与学习率之间的耦合有一些减弱，测试误差在若干设定下得到改善\cite{loshchilov2017decoupled}；这些结果使AdamW成为Transformer训练中的默认优化器之一。
+
+从算法设计的角度看，AdamW的意义在于区分了两个原本混在一起的对象：其一是梯度方向上的自适应预条件，其二是参数范数上的显式收缩。前者依赖历史梯度，后者不依赖梯度；前者改变优化的搜索路径，后者改变目标的偏好。把两者分开后，权重衰减系数不再被$\sqrt{\hat s_t}$重新加权，正则化强度有了更直接的解释；这个改动看起来简单，却改变了算法所优化的目标，并提出了新的理论问题：AdamW究竟在最小化什么，在随机非凸情况下是否还是具有收敛保证，解耦权重衰减又如何影响其收敛速度与泛化界？
+
+\section{本文主要研究内容}
+\label{sec:scope}
+
+本文围绕AdamW的算法原理、收敛性和仿真实验展开，不涉及对其他自适应优化器的系统比较，也不把AdamW看成在所有任务上优于Adam的算法。具体来说，第二章从SGD和Adam的更新公式出发，定义一阶、二阶矩、偏差修正和数值稳定项，推导L2正则化与权重衰减在SGD中的等价关系，以及它在Adam中为什么失效，并给出AdamW的更新公式、算法对比和伪代码。第三章以Zhou等（2024）的理论工作为主要依据\cite{zhou2024towards}，在随机非凸优化框架下介绍平滑性、梯度噪声和PL条件，陈述常数学习率、衰减学习率以及PL条件下的收敛结果，并讨论AdamW与Adam在优化目标和参数演化上的差异。第四章选取常数学习率下的非凸收敛定理，整理动态辅助函数、矩估计误差递推、单步下降不等式和迭代累积等关键证明环节。第五章针对二维各向异性二次函数和CIFAR-10做仿真实验，比较Adam、Adam+L2与AdamW的参数更新轨迹、训练损失、训练准确率、测试准确率和泛化间隙，并考察权重衰减系数变化对Adam+L2与AdamW的影响。第六章总结原理、理论分析和实验观察，说明其适用条件与局限，并给出后续研究方向。

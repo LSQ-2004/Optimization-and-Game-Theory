@@ -1,0 +1,16 @@
+\begin{table}[htbp]
+  \centering
+  \caption{不同优化算法在 CIFAR-10 上的最终实验结果（30 个 Epoch，均值 $\pm$ 标准差，三次随机种子；训练损失为交叉熵，准确率与泛化间隙单位为\%）}
+  \label{tab:cifar-final}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    算法 & 训练损失 & 训练准确率 & 测试损失 & 测试准确率 & 泛化间隙 \\
+    \midrule
+    Adam & $0.01072\pm0.00005$ & $99.68\pm0.01$ & $0.3412\pm0.0098$ & $92.30\pm0.13$ & $7.38\pm0.12$ \\
+    Adam+L2 & $0.00824\pm0.00068$ & $99.75\pm0.02$ & $0.3295\pm0.0175$ & $92.84\pm0.22$ & $6.91\pm0.23$ \\
+    AdamW & $0.01033\pm0.00081$ & $99.70\pm0.02$ & $0.3410\pm0.0051$ & $92.40\pm0.09$ & $7.29\pm0.08$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}

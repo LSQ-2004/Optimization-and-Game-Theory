@@ -1,0 +1,197 @@
+\chapter{AdamW算法原理}
+\label{chap:algorithm}
+
+\section{Adam算法基本原理}
+\label{sec:adam-basic}
+
+设模型参数为$\theta\in\mathbb{R}^d$，训练样本$\xi$服从分布$\mathcal{D}$，单个样本或小批量样本的损失为$f(\theta;\xi)$，总体损失为$F(\theta)=\mathbb{E}_{\xi\sim\mathcal{D}}[f(\theta;\xi)]$；在第$t$次迭代中，算法从训练集中抽取大小为$b$的小批量$\mathcal{B}_t$，计算随机梯度
+\begin{equation}
+  g_t=\frac{1}{b}\sum_{\xi\in\mathcal{B}_t}\nabla f(\theta_t;\xi).
+  \label{eq:sgd-gradient}
+\end{equation}
+最基本的随机梯度下降更新为
+\begin{equation}
+  \theta_{t+1}=\theta_t-\eta g_t,
+  \label{eq:sgd-update}
+\end{equation}
+其中，$\eta>0$是学习率；式~\eqref{eq:sgd-update} 对所有坐标使用同一学习率，所以更新幅度由梯度的绝对尺度决定；当不同坐标的梯度尺度差异较大时，单一$\eta$就很难同时兼顾：学习率较小时，大梯度坐标的下降较慢；学习率较大时，小梯度坐标的更新可能被噪声主导。动量方法用累积历史梯度来平滑噪声，但并未解决坐标级步长差异的问题。
+
+Adam在SGD的上引入了两个指数移动平均\cite{kingma2014adam}。一阶矩估计为
+\begin{equation}
+  m_t=\beta_1m_{t-1}+(1-\beta_1)g_t,
+  \label{eq:adam-m}
+\end{equation}
+二阶矩估计为
+\begin{equation}
+  s_t=\beta_2s_{t-1}+(1-\beta_2)g_t^2,
+  \label{eq:adam-s}
+\end{equation}
+其中，$g_t^2$表示逐元素平方，$\beta_1,\beta_2\in[0,1)$分别控制一阶矩和二阶矩的衰减速度，初始值取$m_0=0$、$s_0=0$；因为初始矩为零，在梯度近似平稳的假设下，$m_t$的期望会被因子$1-\beta_1^t$缩小，$s_t$的期望会被因子$1-\beta_2^t$缩小；为了消除这个初始化偏差，Adam使用偏差修正：
+\begin{equation}
+  \hat m_t=\frac{m_t}{1-\beta_1^t},\qquad
+  \hat s_t=\frac{s_t}{1-\beta_2^t}.
+  \label{eq:adam-bias}
+\end{equation}
+最终的参数更新为
+\begin{equation}
+  \theta_{t+1}
+  =\theta_t-\eta\frac{\hat m_t}{\sqrt{\hat s_t}+\varepsilon},
+  \label{eq:adam-update}
+\end{equation}
+其中，$\varepsilon>0$是数值稳定项，用来避免分母过小；实际操作中通常取一个很小的常数。
+
+一阶矩的作用与动量类似：它把历史梯度按指数权重叠加起来，使更新方向在随机噪声下更加平滑；二阶矩估计的是每个坐标梯度平方的典型尺度，所以$\eta/\sqrt{\hat s_t}$可以看作这个坐标的有效学习率；对梯度持续较小的坐标，分母较小，更新步长相对较大；对梯度噪声较大的坐标，分母较大，步长被压缩。正是这种逐坐标的预条件，让Adam对梯度尺度差异和稀疏梯度更加鲁棒。但同一预条件也会作用到任何写入梯度的项上，包括正则化梯度，这就是下一节要讨论的问题。
+
+\section{L2正则化与权重衰减}
+\label{sec:l2-weight-decay}
+
+L2正则化的做法是在损失函数中加入参数范数的平方，以限制模型复杂度：
+\begin{equation}
+  L_{\mathrm{reg}}(\theta)
+  =L(\theta)+\frac{\lambda}{2}\|\theta\|_2^2,
+  \label{eq:l2-objective}
+\end{equation}
+其中，$\lambda>0$是正则化系数；对参数求梯度，可以得到
+\begin{equation}
+  g_t^{\mathrm{reg}}
+  =g_t+\lambda\theta_t.
+  \label{eq:l2-gradient}
+\end{equation}
+如果把$g_t^{\mathrm{reg}}$直接代入SGD，更新就变为
+\begin{equation}
+  \theta_{t+1}
+  =\theta_t-\eta\left(g_t+\lambda\theta_t\right)
+  =(1-\eta\lambda)\theta_t-\eta g_t.
+  \label{eq:l2-sgd}
+\end{equation}
+而权重衰减则直接把参数向零收缩：
+\begin{equation}
+  \theta_{t+1}
+  =\theta_t-\eta g_t-\eta\lambda\theta_t
+  =(1-\eta\lambda)\theta_t-\eta g_t.
+  \label{eq:weight-decay-sgd}
+\end{equation}
+在SGD中，式~\eqref{eq:l2-sgd} 与式~\eqref{eq:weight-decay-sgd} 相同；正则化梯度产生的$\lambda\theta_t$项，等价于给参数乘以$1-\eta\lambda$；正则化系数与学习率的乘积决定收缩强度；所以，在SGD的语境下，权重衰减经常被当作L2正则化的一种实现方式，两者的区别主要体现为系数标定和实现位置的不同\cite{loshchilov2017decoupled,zhang2018three}。
+
+这个等价关系在Adam中不再成立。把$g_t^{\mathrm{reg}}$代入式~\eqref{eq:adam-m} 和式~\eqref{eq:adam-s}，就得到含正则化的一阶矩和二阶矩：
+\begin{equation}
+  m_t^{\mathrm{reg}}
+  =\beta_1m_{t-1}^{\mathrm{reg}}+(1-\beta_1)(g_t+\lambda\theta_t),
+  \label{eq:adam-l2-m}
+\end{equation}
+\begin{equation}
+  s_t^{\mathrm{reg}}
+  =\beta_2s_{t-1}^{\mathrm{reg}}+(1-\beta_2)(g_t+\lambda\theta_t)^2,
+  \label{eq:adam-l2-s}
+\end{equation}
+参数更新为
+\begin{equation}
+  \theta_{t+1}
+  =\theta_t-\eta\frac{\hat m_t^{\mathrm{reg}}}{\sqrt{\hat s_t^{\mathrm{reg}}}+\varepsilon}.
+  \label{eq:adam-l2-update}
+\end{equation}
+与式~\eqref{eq:adam-update} 相比，正则化项既改变分子，也改变分母；如果忽略一阶矩的平滑和偏差修正，第$i$个坐标上由正则化引起的有效收缩大致为
+\begin{equation}
+  \frac{\eta\lambda\theta_{t,i}}
+  {\sqrt{s_{t,i}^{\mathrm{reg}}}+\varepsilon},
+  \label{eq:l2-effective}
+\end{equation}
+而权重衰减产生的收缩是$\eta\lambda\theta_{t,i}$，与坐标和梯度无关。更具体地说，如果用$\bar s_{t,i}$表示不含正则化项的梯度二阶矩，则式~\eqref{eq:l2-effective} 的分母还包含$\lambda^2\theta_{t,i}^2$，即
+\begin{equation}
+  s_{t,i}^{\mathrm{reg}}
+  \approx \bar s_{t,i}+\lambda^2\theta_{t,i}^2.
+  \label{eq:l2-second-moment}
+\end{equation}
+所以，正则化系数$\lambda$同时改变分子、分母和有效学习率，很难用简单的系数重标定与一个固定的权重衰减系数一一对应。
+
+在梯度尺度差异较大的网络中，这种差异更明显；对梯度持续较大的坐标，$\bar s_{t,i}$较大，正则化梯度会被分母压缩，实际收缩可能远小于$\eta\lambda\theta_{t,i}$；对梯度很小或接近零的坐标，$\lambda\theta_{t,i}$可能主导分母，使正则化项对更新的影响被放大；因为不同层的梯度尺度、激活分布和参数范数不同，L2正则化在各坐标上产生的实际惩罚并不均匀。AdamW的设计正是把这部分惩罚从自适应分母中分离出来，使权重收缩恢复为与梯度无关的固定比例。
+
+\section{AdamW算法设计}
+\label{sec:adamw-design}
+
+AdamW保留Adam的一阶、二阶矩估计，但将权重衰减从梯度计算中移出；其更新式为
+\begin{equation}
+  \theta_{t+1}
+  =(1-\eta\lambda)\theta_t
+  -\eta\frac{\hat m_t}{\sqrt{\hat s_t}+\varepsilon},
+  \label{eq:adamw-update}
+\end{equation}
+其中，$\hat m_t$和$\hat s_t$只由普通随机梯度$g_t$计算，不包含$\lambda\theta_t$。式~\eqref{eq:adamw-update} 可以拆成两个部分：
+\begin{equation}
+  \underbrace{-\eta\frac{\hat m_t}{\sqrt{\hat s_t}+\varepsilon}}_{\text{梯度驱动的自适应更新}}
+  \qquad\text{和}\qquad
+  \underbrace{-\eta\lambda\theta_t}_{\text{独立权重衰减}}.
+  \label{eq:adamw-parts}
+\end{equation}
+第一部分与Adam相同，仍然根据历史梯度为每个坐标分配不同的有效步长；第二部分只依赖当前参数和学习率，不经过$\sqrt{\hat s_t}$的缩放；如果$\lambda=0$，AdamW退化为Adam；如果忽略一阶、二阶矩，式~\eqref{eq:adamw-update} 又退化为带权重衰减的SGD；这种兼容性使AdamW可以看作在自适应预条件与经典权重衰减之间做出明确分离，而不是引入新的梯度估计。
+
+这里需要区分的是，AdamW的权重衰减与“在目标函数中显式加入L2项”并不等价。后者会把$\lambda\theta_t$写进梯度，这样改变$m_t$和$s_t$；前者只在参数更新阶段施加收缩，不改变矩估计。第三章将说明，AdamW的这种更新对应一个随迭代变化的动态正则化目标，而不是在固定目标$F(\theta)+\lambda\|\theta\|_2^2/2$上做Adam更新；这一区别决定了两者的优化路径、稳定点和泛化性质不能简单等同。
+
+AdamW在深度学习训练中的意义，主要在于将正则化强度从自适应步长中解耦出来。权重衰减系数不再被$\sqrt{\hat s_t}$重新加权，所以可以更直接地控制参数范数；调整学习率时，不会同时改变有效权重衰减；对需要长时间训练、不同层梯度尺度差异较大的模型，这种解耦减少了超参数之间的耦合，使权重衰减成为相对独立的控制量；不过，解耦并不意味着AdamW在所有任务上都优于Adam+L2。原论文和后续研究都说明，收益取决于网络结构、归一化层、学习率、权重衰减系数和训练轮数；在某些设定下，两者的差异可能很小，甚至Adam+L2更合适\cite{loshchilov2017decoupled,zhou2024towards,zhuang2022understanding}。
+
+\section{Adam与AdamW的算法对比}
+\label{sec:comparison}
+
+表~\ref{tab:comparison} 从矩估计、自适应步长、权重衰减方式和参数更新机制等维度，对Adam与AdamW做比较；两者的主要区别集中在正则化项进入优化的方式上，而不是一阶、二阶矩本身；所以，AdamW并没有改变自适应优化的核心，它改变的是正则化与自适应预条件之间的耦合关系。
+
+表中“权重衰减方式”这一行的区别，可以用两个式子来概括。Adam的L2实现使用
+\begin{equation}
+  \theta_{t+1}
+  =\theta_t-\eta\frac{\hat m_t^{\mathrm{reg}}}{\sqrt{\hat s_t^{\mathrm{reg}}}+\varepsilon},
+  \label{eq:adam-l2-summary}
+\end{equation}
+而AdamW使用
+\begin{equation}
+  \theta_{t+1}
+  =(1-\eta\lambda)\theta_t-\eta\frac{\hat m_t}{\sqrt{\hat s_t}+\varepsilon}.
+  \label{eq:adamw-summary}
+\end{equation}
+两式中的$\hat m_t$、$\hat s_t$含义不同：前者包含$\lambda\theta_t$，后者不包含；这个差异让AdamW的权重收缩强度不随坐标的梯度尺度变化，也让Adam+L2的最优$\lambda$与学习率、$\beta_2$和数值稳定项之间的耦合更难分离。至于泛化表现，已有理论工作从近端方法和尺度不变性的角度解释了AdamW的某些优势\cite{zhuang2022understanding}，也有工作从动态正则化和贝叶斯后验的角度给出误差界\cite{zhou2024towards}；不过，这些结论都依赖具体假设，不能替代针对目标任务的经验比较。
+
+\begin{table}[htbp]
+  \centering
+  \caption{Adam与AdamW的算法对比}
+  \label{tab:comparison}
+  \small
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{p{0.22\textwidth}p{0.34\textwidth}p{0.34\textwidth}}
+    \toprule
+    比较维度 & Adam & AdamW \\
+    \midrule
+    一阶矩估计 & 使用历史梯度的指数移动平均 & 使用历史梯度的指数移动平均 \\
+    二阶矩估计 & 使用历史梯度平方的指数移动平均 & 使用历史梯度平方的指数移动平均 \\
+    自适应学习率 & 坐标级自适应步长 & 坐标级自适应步长 \\
+    权重衰减方式 & 以L2梯度形式进入矩估计 & 独立于矩估计，直接收缩参数 \\
+    L2与权重衰减的关系 & 通常不再等价 & 权重衰减不被L2梯度替代 \\
+    参数更新机制 & 自适应步长同时作用于梯度与正则化梯度 & 自适应步长只作用于梯度项，衰减项单独作用 \\
+    泛化表现 & 依赖任务、结构与超参数 & 在若干视觉任务上报告改善，但并非普遍占优 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{AdamW算法流程}
+\label{sec:adamw-flow}
+
+算法~\ref{alg:adamw} 给出AdamW的标准迭代流程。与Zhou等理论分析中使用的形式相比，这里的算法使用常见的偏差修正和$m_0=s_0=0$初始化；第三章的理论形式则取$m_0=g_0$、$n_0=g_0^2$，并且不显式做偏差修正。两者在矩估计的初始化和缩放上不同，但共享“一阶、二阶矩自适应预条件 + 解耦权重衰减”的结构。阅读后续定理时，应注意这一差别，不能把标准实现中的偏差修正直接代入理论公式。
+
+\begin{algorithm}[htbp]
+  \centering
+  \caption{AdamW迭代流程}
+  \label{alg:adamw}
+  \begin{algorithmic}[1]
+    \Require 初始参数$\theta_0$；学习率$\eta$；权重衰减系数$\lambda$；一阶、二阶矩衰减系数$\beta_1,\beta_2$；数值稳定项$\varepsilon$；迭代次数$T$
+    \Ensure 参数$\theta_T$
+    \State $m_0\gets 0$，$s_0\gets 0$
+    \For{$t=0,1,\dots,T-1$}
+      \State 采样小批量$\mathcal{B}_t$，计算$g_t=\frac{1}{|\mathcal{B}_t|}\sum_{\xi\in\mathcal{B}_t}\nabla f(\theta_t;\xi)$
+      \State $m_{t+1}\gets \beta_1m_t+(1-\beta_1)g_t$
+      \State $s_{t+1}\gets \beta_2s_t+(1-\beta_2)g_t^2$
+      \State $\hat m_{t+1}\gets m_{t+1}/(1-\beta_1^{t+1})$
+      \State $\hat s_{t+1}\gets s_{t+1}/(1-\beta_2^{t+1})$
+      \State $\theta_{t+1}\gets (1-\eta\lambda)\theta_t-\eta\hat m_{t+1}/(\sqrt{\hat s_{t+1}}+\varepsilon)$
+    \EndFor
+    \State \Return $\theta_T$
+  \end{algorithmic}
+\end{algorithm}
+
+\looseness=-1 算法~\ref{alg:adamw} 的每一步都只使用当前小批量的梯度，所以每次迭代的随机梯度复杂度为$O(b)$。与Adam相比，它没有增加额外的梯度计算，只改变权重衰减的作用位置；与SGD相比，它需要为每个参数保存一阶、二阶矩，内存开销约为参数量的两倍；这些计算和存储特征也是AdamW在大规模训练中被广泛使用的原因之一；不过，它们并不直接决定收敛速度，后者取决于矩估计、学习率、权重衰减和损失函数的性质。

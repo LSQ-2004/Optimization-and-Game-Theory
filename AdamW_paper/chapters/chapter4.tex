@@ -1,0 +1,367 @@
+\chapter{收敛性结果的证明}
+\label{chap:proof}
+
+这一章把第三章的定理~\ref{thm:nonconvex-constant}（常数学习率下的非凸收敛）作为主要结论，并按照Zhou等原文附录G.2的思路整理关键证明。这里先说明：后面的定理、引理和辅助函数的构造都来自原论文\cite{zhou2024towards}，本文只做归纳、解释和必要的代数整理，没有独立提出新的收敛定理。原文中还有一些技术性引理（比如矩估计的归纳界和$v_k$比值界），本文只给出结论和作用，不逐行复现；它们的证明在原文附录中，本文会在相应位置说明数学依据。
+
+\section{参数更新过程的数学表示}
+\label{sec:update-decomposition}
+
+第三章使用的AdamW理论更新为
+\begin{equation}
+  \theta_{k+1}
+  =(1-\eta\lambda_k)\theta_k
+  -\eta\frac{m_k}{v_k},
+  \qquad
+  v_k=\sqrt{n_k+\delta},
+  \label{eq:proof-update}
+\end{equation}
+这里$m_k$和$n_k$分别是无偏差修正的一阶、二阶矩，$m_0=g_0$、$n_0=g_0^2$；把式~\eqref{eq:proof-update} 改写为差分形式，有
+\begin{equation}
+  \theta_{k+1}-\theta_k
+  =-\eta\lambda_k\theta_k-\eta\frac{m_k}{v_k}
+  =-\eta\frac{m_k+\lambda_k\theta_k\odot v_k}{v_k}.
+  \label{eq:update-difference}
+\end{equation}
+这里定义
+\begin{equation}
+  u_k:=m_k+\lambda_k\theta_k\odot v_k,
+  \label{eq:u-definition}
+\end{equation}
+于是
+\begin{equation}
+  \theta_{k+1}-\theta_k=-\eta\frac{u_k}{v_k}.
+  \label{eq:update-u}
+\end{equation}
+这种写法把梯度更新和权重衰减合在一起，得到一个带有自适应预条件的步长。它并不是说权重衰减可以忽略；权重衰减实际上被放进了有效方向$u_k$中，而$u_k$又会用$v_k$与二阶矩发生联系。证明中比较关键的地方，是分别控制$m_k$对$\nabla F(\theta_k)$的估计误差、$v_k$的动态范围，以及$u_k$的大小。
+
+与之对应的动态目标为
+\begin{equation}
+  F_k(\theta)
+  =F(\theta)+\frac{\lambda_k}{2}\|\theta\|_{v_k}^2,
+  \qquad
+  \|\theta\|_{v_k}^2=\sum_{i=1}^d v_{k,i}\theta_i^2.
+  \label{eq:proof-dynamic}
+\end{equation}
+这里的$\lambda_k$按式~\eqref{eq:lambda-schedule} 做几何衰减；因为$v_k$随迭代变化，$F_k$不是固定目标，证明需要同时处理$F_k$在相邻迭代之间的变化和$v_k$的比值界。原论文用选取$\lambda_k$的衰减率，让$\lambda_{k+1}v_{k+1}$不超过$\lambda_kv_k$，这样把动态正则项的变化纳入单步下降。
+
+\section{构造辅助分析函数}
+\label{sec:auxiliary}
+
+只把$F_k$当作下降函数是不够的，因为单步下降不等式中的正项来自$m_k$对$\nabla F(\theta_k)$的估计误差，而这个误差按指数移动平均的方式递推；如果不把误差项纳入分析，它在迭代累积时无法与下降项相消；所以，原论文引入
+\begin{equation}
+  G(\theta_k)
+  =F_k(\theta_k)
+  +\alpha\mathbb{E}\left[\|m_k-\nabla F(\theta_k)\|_2^2\right],
+  \qquad
+  \alpha=\frac{\eta}{2c_1\beta_1},
+  \label{eq:G-definition}
+\end{equation}
+其中$c_1=\sqrt{\delta}$。$G$由两部分组成，一部分是动态目标，另一部分是一阶矩误差；前者记录原始损失和动态正则化的下降，后者记录$m_k$对全梯度的跟踪程度。系数$\alpha$不是随意选取的，而是用来抵消误差递推中的正项；具体来说，误差递推乘以$\alpha$后，当前误差的系数可被单步下降中的负项吸收。
+
+辅助函数的作用体现在两个方面。$F_k$把AdamW的权重衰减解释成动态二次正则化，使“算法在优化什么”变得明确；加入误差项后，$G$同时包含目标下降和矩估计误差，于是“下降”和“噪声”可以在同一个不等式里比较。原论文的证明路线，是先建立$F_k$的单步下降和$m_k$误差的递推，再把两者相加得到$G$的下降；这个结构与SGD分析中常用的Lyapunov函数类似，但多了自适应分母和动态正则项，所以系数条件更复杂。
+
+\section{关键引理}
+\label{sec:key-lemmas}
+
+为了证明定理~\ref{thm:nonconvex-constant}，下面列出关键引理。它们都取自原论文，本文只补充说明含义和作用。
+
+\begin{lemma}[矩估计与自适应分母的有界性，原文引理1]
+\label{lem:moment-bounds}
+在假设~\ref{ass:gradient} 下，若$m_0=g_0$、$n_0=g_0^2$，则对任意$k$，
+\begin{equation}
+  \|m_k\|_\infty\le c_\infty,
+  \qquad
+  \|n_k\|_\infty\le c_\infty^2.
+  \label{eq:lemma-moment}
+\end{equation}
+因此
+\begin{equation}
+  c_1\le v_k\le c_2,
+  \qquad
+  c_1=\sqrt{\delta},
+  \qquad
+  c_2=\sqrt{c_\infty^2+\delta}.
+  \label{eq:lemma-v}
+\end{equation}
+此外，在适当的$\beta_2$和$\delta$条件下，
+\begin{equation}
+  \frac{v_k}{v_{k+1}}\in[1-\nu,1+\nu],
+  \qquad
+  \nu=\frac{\beta_2c_\infty^2}{\delta}.
+  \label{eq:lemma-ratio}
+\end{equation}
+\end{lemma}
+
+引理~\ref{lem:moment-bounds} 的证明是归纳法：根据$m_k$和$n_k$的凸组合形式，再利用$\|g_k\|_\infty\le c_\infty$，可得到界；$v_k$的界由$n_k$的界直接推出。比值界则来自$n_k$与$n_{k+1}$的差，以及$n_k+\delta$的下界$\delta$；这些界分别用来保证分母$v_k$不会退化、比较加权范数与欧氏范数，以及让$\lambda_k$的几何衰减补偿$v_k$的变化。原论文的证明较长，但每一步都是代数估计，本文不再逐行展开。
+
+\begin{lemma}[一阶矩误差递推，原文引理2]
+\label{lem:ema-error}
+在假设~\ref{ass:smooth} 和~\ref{ass:gradient} 下，
+\begin{equation}
+  \begin{aligned}
+  \mathbb{E}\left[\|m_k-\nabla F(\theta_k)\|_2^2\right]
+  &\le (1-\beta_1)
+  \mathbb{E}\left[\|m_{k-1}-\nabla F(\theta_{k-1})\|_2^2\right] \\
+  &\quad
+  +\frac{(1-\beta_1)^2L^2}{\beta_1}
+  \mathbb{E}\left[\|\theta_k-\theta_{k-1}\|_2^2\right]
+  +\frac{\beta_1^2\sigma^2}{b}.
+  \end{aligned}
+  \label{eq:ema-error}
+\end{equation}
+\end{lemma}
+
+式~\eqref{eq:ema-error} 把一阶矩误差分成三部分，即上一时刻的误差、参数移动引起的梯度变化和当前小批量的采样噪声。第二项用到$L$-平滑性，第三项用到方差界。把$\theta_k-\theta_{k-1}=-\eta u_{k-1}/v_{k-1}$代入，并利用$v_{k-1}\ge c_1$，可得
+\begin{equation}
+  \begin{aligned}
+  \mathbb{E}\left[\|m_k-\nabla F(\theta_k)\|_2^2\right]
+  &\le (1-\beta_1)
+  \mathbb{E}\left[\|m_{k-1}-\nabla F(\theta_{k-1})\|_2^2\right] \\
+  &\quad
+  +\frac{(1-\beta_1)^2L^2\eta^2}{\beta_1c_1^2}
+  \mathbb{E}\left[\|u_{k-1}\|_2^2\right]
+  +\frac{\beta_1^2\sigma^2}{b}.
+  \end{aligned}
+  \label{eq:ema-error-u}
+\end{equation}
+这一步把矩估计误差和更新量$u_{k-1}$联系了起来，对后面消去正项很关键。
+
+\begin{lemma}[单步下降不等式，原文式 (16)]
+\label{lem:descent}
+在假设~\ref{ass:smooth} 下，若$\eta\le c_1^2/[2c_2(L+\lambda c_1)]$且$\lambda_k\le\lambda$，则
+\begin{equation}
+  \begin{aligned}
+  F_{k+1}(\theta_{k+1})
+  &\le F_k(\theta_k)
+  +\frac{\eta}{2c_1}
+  \|\nabla F(\theta_k)-m_k\|_2^2 \\
+  &\quad
+  -\frac{\eta}{2c_2}
+  \|\nabla F(\theta_k)+\lambda_k\theta_k\odot v_k\|_2^2 \\
+  &\quad
+  -\frac{\eta}{4c_2}
+  \|u_k\|_2^2.
+  \end{aligned}
+  \label{eq:descent}
+\end{equation}
+\end{lemma}
+
+引理~\ref{lem:descent} 是证明的核心。第一项是矩估计误差带来的正项，第二项是动态目标梯度带来的负项，第三项是更新量$u_k$带来的负项；如果没有第三项，矩估计误差和动态梯度项无法同时控制；如果没有第二项，$u_k$中由$m_k$引起的部分不能与目标下降对应。原论文的证明把$\theta_{k+1}-\theta_k$写成$-\eta u_k/v_k$，并使用恒等式
+\begin{equation}
+  -\eta\left\langle a,\frac{u_k}{v_k}\right\rangle
+  =\frac{\eta}{2}\left\|\frac{a-u_k}{\sqrt{v_k}}\right\|_2^2
+  -\frac{\eta}{2}\left\|\frac{a}{\sqrt{v_k}}\right\|_2^2
+  -\frac{\eta}{2}\left\|\frac{u_k}{\sqrt{v_k}}\right\|_2^2,
+  \label{eq:identity}
+\end{equation}
+其中$a=\nabla F(\theta_k)+\lambda_k\theta_k\odot v_k$；这一步把交叉项拆成平方项，再利用$c_1\le v_k\le c_2$完成估计；因为$a-u_k=\nabla F(\theta_k)-m_k$，第一项正好对应矩估计误差，第二项对应动态目标梯度，第三项则与平滑性、权重衰减项合并，最后给出$u_k$的负系数。
+
+\section{收敛性结论推导}
+\label{sec:derivation}
+
+下面把上面引理串起来，证明定理~\ref{thm:nonconvex-constant}。推导分成五步。
+
+\paragraph{单步函数变化。}
+由假设~\ref{ass:smooth} 和$L$-平滑性，
+\begin{equation}
+  F(\theta_{k+1})
+  \le F(\theta_k)
+  +\langle\nabla F(\theta_k),\theta_{k+1}-\theta_k\rangle
+  +\frac{L}{2}\|\theta_{k+1}-\theta_k\|_2^2.
+  \label{eq:step1}
+\end{equation}
+另一方面，由动态目标定义，
+\begin{equation}
+  F_{k+1}(\theta_{k+1})
+  =F(\theta_{k+1})
+  +\frac{\lambda_{k+1}}{2}\|\theta_{k+1}\|_{v_{k+1}}^2.
+  \label{eq:step2}
+\end{equation}
+由引理~\ref{lem:moment-bounds} 的比值界，$\lambda_{k+1}v_{k+1}\le\lambda_kv_k$，故
+\begin{equation}
+  \frac{\lambda_{k+1}}{2}\|\theta_{k+1}\|_{v_{k+1}}^2
+  \le\frac{\lambda_k}{2}\|\theta_{k+1}\|_{v_k}^2.
+  \label{eq:step3}
+\end{equation}
+把式~\eqref{eq:step1} 和式~\eqref{eq:step3} 代入式~\eqref{eq:step2}，并在右侧加减$\lambda_k\|\theta_k\|_{v_k}^2/2$，得到
+\begin{equation}
+  \begin{aligned}
+  F_{k+1}(\theta_{k+1})
+  &\le F(\theta_k)+\frac{\lambda_k}{2}\|\theta_k\|_{v_k}^2 \\
+  &\quad
+  +\left\langle\nabla F(\theta_k)+\lambda_k\theta_k\odot v_k,
+  \theta_{k+1}-\theta_k\right\rangle \\
+  &\quad
+  +\frac{L}{2}\|\theta_{k+1}-\theta_k\|_2^2
+  +\frac{\lambda_k}{2}\|\theta_{k+1}-\theta_k\|_{v_k}^2 \\
+  &=F_k(\theta_k)
+  +\left\langle a,\theta_{k+1}-\theta_k\right\rangle
+  +\frac{L}{2}\|\theta_{k+1}-\theta_k\|_2^2
+  +\frac{\lambda_k}{2}\|\theta_{k+1}-\theta_k\|_{v_k}^2.
+  \end{aligned}
+  \label{eq:step4}
+\end{equation}
+这一步把动态目标的变化转化为$F_k$在$\theta_k$处的下降不等式，其中$a=\nabla F(\theta_k)+\lambda_k\theta_k\odot v_k$。
+
+\paragraph{自适应矩估计项的处理。}
+将$\theta_{k+1}-\theta_k=-\eta u_k/v_k$代入式~\eqref{eq:step4}，并使用恒等式~\eqref{eq:identity}，得到
+\begin{equation}
+  \begin{aligned}
+  F_{k+1}(\theta_{k+1})
+  &\le F_k(\theta_k)
+  +\frac{\eta}{2}\left\|\frac{\nabla F(\theta_k)-m_k}{\sqrt{v_k}}\right\|_2^2
+  -\frac{\eta}{2}\left\|\frac{a}{\sqrt{v_k}}\right\|_2^2 \\
+  &\quad
+  -\frac{\eta}{2}\left\|\frac{u_k}{\sqrt{v_k}}\right\|_2^2
+  +\frac{L\eta^2}{2}\left\|\frac{u_k}{v_k}\right\|_2^2
+  +\frac{\lambda_k\eta^2}{2}\left\|\frac{u_k}{\sqrt{v_k}}\right\|_2^2.
+  \end{aligned}
+  \label{eq:step5}
+\end{equation}
+根据$c_1\le v_k\le c_2$，有
+\begin{equation}
+  \left\|\frac{\nabla F(\theta_k)-m_k}{\sqrt{v_k}}\right\|_2^2
+  \le\frac{1}{c_1}\|\nabla F(\theta_k)-m_k\|_2^2,
+  \qquad
+  \left\|\frac{a}{\sqrt{v_k}}\right\|_2^2
+  \ge\frac{1}{c_2}\|a\|_2^2,
+  \label{eq:step6}
+\end{equation}
+以及
+\begin{equation}
+  \left\|\frac{u_k}{\sqrt{v_k}}\right\|_2^2
+  \ge\frac{1}{c_2}\|u_k\|_2^2,
+  \qquad
+  \left\|\frac{u_k}{v_k}\right\|_2^2
+  \le\frac{1}{c_1^2}\|u_k\|_2^2.
+  \label{eq:step7}
+\end{equation}
+把式~\eqref{eq:step6} 和式~\eqref{eq:step7} 代入式~\eqref{eq:step5}，合并$u_k$的系数，得到
+\begin{equation}
+  \begin{aligned}
+  F_{k+1}(\theta_{k+1})
+  &\le F_k(\theta_k)
+  +\frac{\eta}{2c_1}\|\nabla F(\theta_k)-m_k\|_2^2
+  -\frac{\eta}{2c_2}\|a\|_2^2 \\
+  &\quad
+  -\left[
+  \frac{\eta}{2c_2}
+  -\frac{L\eta^2}{2c_1^2}
+  -\frac{\lambda_k\eta^2}{2c_1}
+  \right]\|u_k\|_2^2.
+  \end{aligned}
+  \label{eq:step8}
+\end{equation}
+根据条件$\eta\le c_1^2/[2c_2(L+\lambda c_1)]$和$\lambda_k\le\lambda$，括号内的系数至少为$\eta/(4c_2)$，于是得到引理~\ref{lem:descent} 中的不等式~\eqref{eq:descent}。
+
+\paragraph{权重衰减项的处理。}
+权重衰减对证明的影响已经在$a$和$F_k$中：$a$中的$\lambda_k\theta_k\odot v_k$来自动态目标的梯度，$F_k$中的$\lambda_k\|\theta\|_{v_k}^2/2$来自解耦权重衰减。比值界$\lambda_{k+1}v_{k+1}\le\lambda_kv_k$保证了动态正则项在相邻迭代之间不会反向增加；如果忽略这一点，直接把权重衰减当成普通L2梯度，就会得到不同的$a$和不同的单步不等式；这正是AdamW与Adam+L2在证明层面的区别。
+
+\paragraph{随机梯度误差与累积。}
+先对式~\eqref{eq:descent} 取期望，再与$\alpha$倍的式~\eqref{eq:ema-error-u} 联立；按原论文的指标约定整理，取$\alpha=\eta/(2c_1\beta_1)$，利用$\eta$足够小使$u_k$的负系数保持为负，得到
+\begin{equation}
+  \begin{aligned}
+  G(\theta_{k+1})
+  &\le G(\theta_k)
+  -\frac{\eta}{2c_2}
+  \mathbb{E}\left[\|\nabla F_k(\theta_k)\|_2^2\right] \\
+  &\quad
+  -\frac{\eta}{8c_2}
+  \mathbb{E}\left[\|u_k\|_2^2\right]
+  +\frac{\eta\beta_1\sigma^2}{2c_1b}.
+  \end{aligned}
+  \label{eq:G-descent}
+\end{equation}
+这里，最后一项是随机梯度方差经$G$的误差项累积后的贡献。原论文的常数设置保证，在式~\eqref{eq:constant-params} 的情况下，这个不等式中$u_k$的系数为负，所以$G$整体下降；对$k=0,1,\dots,T-1$求和，再除以$T$，得到
+\begin{equation}
+  \begin{aligned}
+  \frac{1}{T}\sum_{k=0}^{T-1}
+  \mathbb{E}\left[\|\nabla F_k(\theta_k)\|_2^2\right]
+  &+\frac{1}{4T}\sum_{k=0}^{T-1}
+  \mathbb{E}\left[\|u_k\|_2^2\right] \\
+  &\le
+  \frac{2c_2}{\eta T}\left(G(\theta_0)-G(\theta_T)\right)
+  +\frac{c_2\beta_1\sigma^2}{c_1b}.
+  \end{aligned}
+  \label{eq:telescope}
+\end{equation}
+原论文进一步将$G(\theta_0)-G(\theta_T)$用$\Delta$和初始方差界控制，得到式~\eqref{eq:telescope} 右侧的放缩
+\begin{equation}
+  \frac{2c_2\Delta}{\eta T}
+  +\frac{c_2\sigma^2}{c_1\beta_1bT}
+  +\frac{c_2\beta_1\sigma^2}{c_1b}.
+  \label{eq:telescope-bound}
+\end{equation}
+
+\paragraph{参数选择与复杂度。}
+为使式~\eqref{eq:telescope-bound} 不超过$\epsilon^2$，取
+\begin{equation}
+  T\ge
+  \max\left\{
+  \frac{6c_2\Delta}{\eta\epsilon^2},
+  \frac{3c_2\sigma^2}{c_1\beta_1b\epsilon^2}
+  \right\},
+  \qquad
+  \beta_1\le
+  \frac{c_1b\epsilon^2}{3c_2\sigma^2}.
+  \label{eq:choose-T}
+\end{equation}
+把$c_1=\sqrt{\delta}$、$c_2=\sqrt{c_\infty^2+\delta}$代入，并取
+\begin{equation}
+  \eta\le
+  \frac{\delta^{1.25}b\epsilon^2}
+  {6(c_\infty^2+\delta)^{0.75}\sigma^2L},
+  \qquad
+  \beta_1\le
+  \frac{\delta^{0.5}b\epsilon^2}
+  {3(c_\infty^2+\delta)^{0.5}\sigma^2},
+  \label{eq:choose-params}
+\end{equation}
+便得到定理~\ref{thm:nonconvex-constant} 中的参数条件。再把式~\eqref{eq:choose-T} 代入，并注意$T$与$b$的关系，可得
+\begin{equation}
+  T=O\left(
+  \max\left\{
+  \frac{c_\infty^{2.5}L\Delta\sigma^2}
+  {\delta^{1.25}b\epsilon^4},
+  \frac{c_\infty^2\sigma^4}
+  {\delta b^2\epsilon^4}
+  \right\}
+  \right),
+  \label{eq:T-result}
+\end{equation}
+总随机梯度复杂度为$O(Tb)$，即
+\begin{equation}
+  O\left(
+  \max\left\{
+  \frac{c_\infty^{2.5}L\Delta\sigma^2}
+  {\delta^{1.25}\epsilon^4},
+  \frac{c_\infty^2\sigma^4}
+  {\delta b\epsilon^4}
+  \right\}
+  \right).
+  \label{eq:complexity-result}
+\end{equation}
+这就得到式~\eqref{eq:constant-T} 和式~\eqref{eq:constant-complexity}。
+
+\paragraph{从动态目标回到原始目标。}
+式~\eqref{eq:telescope} 给出的是$\nabla F_k(\theta_k)$的平均界，不是$\nabla F(\theta_k)$的界；如果推论~\ref{cor:true-gradient} 的条件成立，则
+\begin{equation}
+  \|\nabla F(\theta_k)\|_2
+  \le
+  \frac{1}{1-\lambda_k\rho'\|\theta_k\|_\infty}
+  \|\nabla F_k(\theta_k)\|_2,
+  \label{eq:convert}
+\end{equation}
+于是，$\nabla F_k$的$\epsilon$-界可转换为$\nabla F$的$\epsilon$-界，常数因子由分母控制；这一步是把定理~\ref{thm:nonconvex-constant} 解释成“原始目标的$\epsilon$-ASP”的必要补充；如果没有推论~\ref{cor:true-gradient} 的条件，定理的严格结论只到$F_k$。
+
+\paragraph{证明的边界与省略。}
+上面推导省略了两类技术细节。一类是引理~\ref{lem:moment-bounds} 的归纳证明和$v_k$比值界的逐项估计，它们由$m_k$、$n_k$的凸组合形式和$\|g_k\|_\infty\le c_\infty$直接推出，属于代数归纳，不涉及新的分析思想。另一类是式~\eqref{eq:G-descent} 中若干常数、$b$的精确匹配以及一阶矩误差项的指标平移，原论文在附录中用选择$\alpha$和$\eta$完成；本文保留了这些常数对最终复杂度的影响，但没有逐项重算。之所以省略，是因为这些步骤不改变证明的逻辑闭环：单步下降、误差递推、辅助函数构造、参数选择和复杂度换算四个环节均已给出。最终定理的$O(\epsilon^{-4})$界依赖式~\eqref{eq:choose-params} 中学习率和$\beta_1$的具体约束，不能把定理理解为“任意学习率下AdamW都以$O(\epsilon^{-4})$收敛”。
+
+\section{证明所揭示的结构}
+\label{sec:proof-insight}
+
+从上面的证明可以看出，AdamW的收敛性并不是只靠“权重衰减缩小参数”就能得到的。动态目标$F_k$中的正则项、有效方向$u_k$中的权重衰减项，以及二阶矩$v_k$的变化，三者一起决定了单步下降。证明的关键，是选择可以同时吸收这些因素的辅助函数$G$，并用$\lambda_k$的几何衰减匹配$v_k$的比值界；如果把权重衰减换成L2梯度，$u_k$的形式会改变，$m_k$和$n_k$也会包含$\lambda\theta$，上面下降不等式不再成立；这说明AdamW与Adam+L2的差异在证明层面是实质性的，并不只是实现细节。
+
+$c_1$与$c_2$在证明中的作用也很重要。它们分别给出$v_k$的下界和上界，这样把自适应分母的影响压缩成常数因子。定理中的复杂度用$c_\infty$、$\delta$、$\sigma$、$L$等量表示，而不是用问题维数$d$表示；这正是$\ell_\infty$范数界带来的好处。与以$\ell_2$范数界表示的$O(c_2\sqrt{d}\epsilon^{-4})$型结果相比，$c_\infty$通常更小，尤其在高维过参数化网络中，$\ell_\infty$与$\ell_2$的差异可以带来维数上的改进；不过，这一比较依赖$c_\infty$与$c_2$的实际大小，不能只凭范数类型判断哪个界更紧。
+
+证明中对$m_k$误差的处理也反映了动量项的双重作用：$m_k$平滑随机梯度，降低方差对更新的直接影响；但它是对历史梯度的指数平均，当参数移动较快时会产生滞后误差。式~\eqref{eq:ema-error} 把这种滞后写成$L^2\|\theta_k-\theta_{k-1}\|^2/\beta_1$项，说明动量并非越大越好：$\beta_1$增大可以减小方差项，但会增大滞后项和收敛所需的迭代次数。定理中对$\beta_1$的上界约束，正是这种权衡的数学表达。

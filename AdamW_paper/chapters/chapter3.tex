@@ -1,0 +1,421 @@
+\chapter{AdamW的收敛性分析}
+\label{chap:convergence}
+
+这一章主要依据Zhou等（2024）发表在IEEE Transactions on Pattern Analysis and Machine Intelligence上的工作\cite{zhou2024towards}；这篇文章在随机非凸优化框架下对AdamW做了分析，给出了常数学习率、衰减学习率以及PL条件下的收敛结论，并用动态正则化目标解释AdamW与Adam之间的行为差异。下面先给出问题定义和分析假设，再陈述主要结果，最后讨论这些结果与Adam的关系；为了避免和标准实现相混淆，这一章沿用原论文的理论形式，即把一阶矩和二阶矩分别记为$m_k$和$n_k$，并取$m_0=g_0$、$n_0=g_0^2$，不显式做偏差修正。具体更新为
+\begin{equation}
+  m_k=(1-\beta_1)m_{k-1}+\beta_1g_k,\qquad
+  n_k=(1-\beta_2)n_{k-1}+\beta_2g_k^2,
+  \label{eq:theoretical-moments}
+\end{equation}
+\begin{equation}
+  v_k=\sqrt{n_k+\delta},\qquad
+  \theta_{k+1}=(1-\eta\lambda_k)\theta_k-\eta\frac{m_k}{v_k}.
+  \label{eq:theoretical-update}
+\end{equation}
+这种写法与第二章算法~\ref{alg:adamw} 的初始化方式不同，引用后面的定理时需要注意。
+
+\section{优化问题定义}
+\label{sec:problem}
+
+考虑随机非凸优化问题
+\begin{equation}
+  \min_{\theta\in\mathbb{R}^d}F(\theta),
+  \qquad
+  F(\theta)=\mathbb{E}_{\xi\sim\mathcal{D}}[f(\theta;\xi)],
+  \label{eq:problem}
+\end{equation}
+这里，$\theta$表示模型参数，$\xi$是从数据分布$\mathcal{D}$中抽出的样本（或小批量样本），$f(\theta;\xi)$是这个样本对应的损失函数，$F(\theta)$是总体期望损失。深度神经网络的损失一般由多层非线性映射复合而成，参数空间的维数很高，目标函数通常既不是凸函数，也不满足严格的梯度支配条件。网络中可能存在多个局部极小、鞍点和平坦区域，所以不能像凸优化那样要求算法收敛到全局最优。
+
+在非凸优化中，梯度范数是一种常用的收敛度量。称$\theta$为$\epsilon$-近似一阶稳定点（$\epsilon$-approximate stationary point，$\epsilon$-ASP），如果
+\begin{equation}
+  \|\nabla F(\theta)\|_2\le \epsilon.
+  \label{eq:asp}
+\end{equation}
+梯度范数小只能说明这个点接近一阶临界点，可能是局部极小、鞍点或平坦平台，并不能保证函数值达到全局最优。这是非凸收敛分析的一般限制，也是后文定理只能给出“到稳定点”保证、而不能给出“到全局最优”保证的原因；对AdamW来说，困难还在于更新中包含历史梯度、二阶矩和权重衰减，单步更新不是固定目标上的标准梯度步，所以需要构造一个分析对象，让它既能容纳自适应预条件，又能容纳参数收缩。
+
+Adam型算法的收敛性并非一开始就有保证；Reddi等指出，原始的Adam在某些凸问题中可能不收敛，并因此提出了AMSGrad\cite{reddi2019convergence}；Chen等分析了某一类Adam型算法在非凸情况下的收敛性\cite{chen2018convergence}；Défossez等给出了Adam与Adagrad的一个简化收敛证明\cite{defossez2020simple}；Li等则在放松了平滑假设与噪声假设之后，研究了Adam的收敛性\cite{li2023convergence}；这些工作大多针对Adam或其变体，没有把解耦权重衰减当作分析的对象。Zhou等的贡献在于把AdamW的权重衰减显式地写进了动态目标，并且在非凸条件和PL条件下给出了收敛结论。
+
+Zhou等引入的动态目标是
+\begin{equation}
+  F_k(\theta)
+  =F(\theta)+\frac{\lambda_k}{2}\|\theta\|_{v_k}^2,
+  \qquad
+  v_k=\sqrt{n_k+\delta},
+  \label{eq:dynamic-objective}
+\end{equation}
+这里，$n_k$是原始的二阶矩，$\delta>0$是数值稳定项，$\|\theta\|_{v_k}^2=\sum_{i=1}^d v_{k,i}\theta_i^2$；这个目标把原始损失$F$和一个依赖$v_k$的二次项放在一起；因为$v_k$会随迭代变化，所以这个正则项并不是固定的L2项。原论文的核心结论之一，是AdamW的迭代可以解释成在这个动态目标上下降，而不是在$F(\theta)+\lambda\|\theta\|_2^2/2$上下降；这一点将在第~\ref{sec:adamw-vs-adam} 节中展开。
+
+\section{理论分析所需的基本假设}
+\label{sec:assumptions}
+
+Zhou等的分析使用了三个基本假设，分别控制损失函数的平滑性、随机梯度的统计性质以及动态目标的PL结构；下面按原论文的表述介绍这些假设，并说明它们在证明中的作用。
+
+\begin{assumption}[$L$-平滑性]
+\label{ass:smooth}
+存在常数$L>0$，使得对任意$\theta_1,\theta_2\in\mathbb{R}^d$和任意样本$\xi\sim\mathcal{D}$，都有
+\begin{equation}
+  \|\nabla f(\theta_1;\xi)-\nabla f(\theta_2;\xi)\|_2
+  \le L\|\theta_1-\theta_2\|_2.
+  \label{eq:smooth}
+\end{equation}
+\end{assumption}
+
+式~\eqref{eq:smooth} 要求每个样本的损失函数都具有Lipschitz连续的梯度；这个要求比只要求期望损失$F$平滑要强，因为这里还要求平滑常数对样本一致成立；这个假设的作用是把单步更新展开成二阶上界，即
+\begin{equation}
+  F(\theta_{k+1})
+  \le F(\theta_k)
+  +\langle\nabla F(\theta_k),\theta_{k+1}-\theta_k\rangle
+  +\frac{L}{2}\|\theta_{k+1}-\theta_k\|_2^2.
+  \label{eq:smooth-descent}
+\end{equation}
+如果没有这个上界，参数更新与函数值下降之间就联系不起来；在实际的神经网络中，$L$-平滑性通常只在局部成立，或者需要对激活函数、权重范数和输入分布再加上一些限制；它只是理论分析中的理想化条件，并不能对任意深度网络自动成立。
+
+\begin{assumption}[梯度估计]
+\label{ass:gradient}
+随机梯度$g_k$满足
+\begin{equation}
+  \mathbb{E}[g_k]=\nabla F(\theta_k),\qquad
+  \|g_k\|_\infty\le c_\infty,\qquad
+  \mathbb{E}\left[\|\nabla F(\theta_k)-g_k\|_2^2\right]\le\sigma^2.
+  \label{eq:gradient-assumption}
+\end{equation}
+\end{assumption}
+
+式~\eqref{eq:gradient-assumption} 包含三个要求：随机梯度是无偏的，它的$\ell_\infty$范数有界，它的方差也有界；无偏性保证$g_k$在期望意义上是全梯度的估计，方差界用来控制小批量采样带来的噪声，$\ell_\infty$界则用来控制一阶矩和二阶矩的动态范围。这里的$c_\infty$是梯度分量的上界，并不是梯度的$\ell_2$范数上界；它通常比$\ell_2$范数界更弱一些，也更适合用来分析逐坐标的自适应算法。方差界是最坏情形下的统一界，而在实际训练中，梯度噪声可能会随迭代发生变化，甚至在有些区域远远大于这个常数。原论文在假设2中把小批量梯度的方差上界记为$\sigma^2$，而附录的矩估计误差递推中出现了$\sigma^2/b$；这相当于在递推中把$\sigma^2$解释为单样本梯度方差。两种写法只差一个由批大小决定的常数因子，本文按原文保留$b$记号，不改变定理的量级。
+
+利用假设~\ref{ass:gradient} 以及矩估计的凸组合形式，可以得到原论文引理1中的有界性：
+\begin{equation}
+  \|m_k\|_\infty\le c_\infty,\qquad
+  \|n_k\|_\infty\le c_\infty^2.
+  \label{eq:moment-bounds}
+\end{equation}
+于是
+\begin{equation}
+  c_1:=\sqrt{\delta}
+  \le v_k\le \sqrt{c_\infty^2+\delta}=:c_2.
+  \label{eq:v-bounds}
+\end{equation}
+这些界不是额外加入的独立假设，而是梯度有界性的推论。它们保证自适应分母不会无限增大或缩小，这样使下降不等式中的常数可以统一控制。原论文还给出了$v_k/v_{k+1}$的比值界，即在适当情况下，这个比值会落在$1-\nu$与$1+\nu$之间，其中$\nu=\beta_2c_\infty^2/\delta$；这个比值界用于处理动态正则项在相邻两次迭代之间的变化。
+
+\begin{assumption}[Polyak-Łojasiewicz条件]
+\label{ass:pl}
+设$\theta^*\in\arg\min_\theta F(\theta)$。称$F$满足$\mu$-PL条件，若存在常数$\mu>0$，使得对任意$\theta$都有
+\begin{equation}
+  2\mu\left(F(\theta)-F(\theta^*)\right)
+  \le \|\nabla F(\theta)\|_2^2.
+  \label{eq:pl}
+\end{equation}
+\end{assumption}
+
+PL条件并不要求$F$是凸函数，但它要求梯度范数可以控制函数值的次优间隙。强凸函数是满足PL条件的；某些非凸函数在局部区域内也可能满足PL条件；这个条件的作用是把“梯度小”转化为“函数值接近最优”，这样把梯度范数型的收敛结果提升为函数值型的收敛率；对一般的非凸函数，梯度范数小并不意味着函数值接近全局最优，所以PL条件是一种实质性的额外结构。原论文在PL部分并没有只对原始$F$使用这个条件，而是要求每个阶段的动态目标$F_k$都满足相应的PL条件；这比只假设$F$满足PL要更强，也更依赖于动态正则化的性质。
+
+除上面假设外，定理还对学习率、一阶矩的衰减系数以及权重衰减序列提出了约束；这些约束不是技术上的装饰，而是用来平衡三类误差：由平滑性产生的二阶项、由随机梯度方差产生的噪声项，以及由一阶矩估计滞后产生的误差项。学习率过大，二阶项和矩估计误差会压过下降项；学习率过小，迭代次数和随机梯度复杂度又会增加。后续定理中的具体常数，正是这三类误差相互平衡的结果。
+
+这一章用$\mu$来表示PL常数；为了避免与它混淆，权重衰减序列的衰减率记作$\nu=\beta_2c_\infty^2/\delta$。原论文在有些位置也把这个衰减率记作$\mu$，所以读者在对照原文的时候需要注意符号上的差异。
+
+\section{AdamW的主要收敛性结果}
+\label{sec:main-results}
+
+\subsection{一般非凸问题：常数学习率}
+\label{sec:constant-lr}
+
+先看常数学习率$\eta$的情形。原论文的定理2给出的结果下面。
+
+\begin{theorem}[Zhou等，原文定理2]
+\label{thm:nonconvex-constant}
+假设~\ref{ass:smooth} 和~\ref{ass:gradient} 成立，$\theta^*\in\arg\min_\theta F(\theta)$，$\Delta=F(\theta_0)-F(\theta^*)$。取
+\begin{equation}
+  \eta\le
+  \frac{\delta^{1.25}b\epsilon^2}
+  {6(c_\infty^2+\delta)^{0.75}\sigma^2L},
+  \qquad
+  \beta_1\le
+  \frac{\delta^{0.5}b\epsilon^2}
+  {3(c_\infty^2+\delta)^{0.5}\sigma^2},
+  \qquad
+  \beta_2\in(0,1),
+  \label{eq:constant-params}
+\end{equation}
+并令
+\begin{equation}
+  \lambda_k=\lambda(1-\nu)^k,\qquad
+  \nu=\frac{\beta_2c_\infty^2}{\delta},
+  \label{eq:lambda-schedule}
+\end{equation}
+其中$\lambda>0$为常数。当$0<\nu<1$时，经过
+\begin{equation}
+  T=O\left(
+  \max\left\{
+  \frac{c_\infty^{2.5}L\Delta\sigma^2}
+  {\delta^{1.25}b\epsilon^4},
+  \frac{c_\infty^2\sigma^4}
+  {\delta b^2\epsilon^4}
+  \right\}
+  \right)
+  \label{eq:constant-T}
+\end{equation}
+次迭代，序列$\{\theta_k\}_{k=0}^T$满足
+\begin{equation}
+  \frac{1}{T}\sum_{k=0}^{T-1}
+  \mathbb{E}\left[\|\nabla F_k(\theta_k)\|_2^2\right]\le\epsilon^2,
+  \label{eq:constant-result-1}
+\end{equation}
+\begin{equation}
+  \frac{1}{T}\sum_{k=0}^{T-1}
+  \mathbb{E}\left[\|\theta_k-\theta_{k+1}\|_{v_k}^2\right]
+  \le\frac{\eta^2\epsilon^2}{4},
+  \label{eq:constant-result-2}
+\end{equation}
+\begin{equation}
+  \frac{1}{T}\sum_{k=0}^{T-1}
+  \mathbb{E}\left[\|m_k-\nabla F(\theta_k)\|_2^2\right]\le 8\epsilon^2.
+  \label{eq:constant-result-3}
+\end{equation}
+相应的随机梯度复杂度为
+\begin{equation}
+  O\left(
+  \max\left\{
+  \frac{c_\infty^{2.5}L\Delta\sigma^2}
+  {\delta^{1.25}\epsilon^4},
+  \frac{c_\infty^2\sigma^4}
+  {\delta b\epsilon^4}
+  \right\}
+  \right).
+  \label{eq:constant-complexity}
+\end{equation}
+\end{theorem}
+
+原论文定理直接给出的是动态目标的梯度$\nabla F_k(\theta_k)$的收敛，而不是原始目标的梯度$\nabla F(\theta_k)$的收敛；因为$F_k$中含有$-\lambda_k\theta_k\odot v_k$形式的附加项，$\nabla F_k$小并不能自动推出$\nabla F$小，原论文用推论1给出二者之间的转换；另外，式~\eqref{eq:lambda-schedule} 要求$0<\nu<1$，也就是$\beta_2c_\infty^2<\delta$。原论文在定理正文中没有单独强调这个范围，但从几何序列$\lambda(1-\nu)^k$要保持正衰减可以直接看出；如果$\nu\ge1$，这个序列就失去了“逐步减小”的含义，定理中关于动态正则化的解释也不再成立；所以，定理2的完整适用条件应当包括这个隐含约束。
+
+\begin{corollary}[Zhou等，原文推论1]
+\label{cor:true-gradient}
+若存在常数$\rho'>0$，使得
+\begin{equation}
+  \|v_k\|_2\le \rho'\|\nabla F(\theta_k)\|_2,
+  \qquad
+  1>\lambda_k\rho'\|\theta_k\|_\infty,
+  \label{eq:corollary-condition}
+\end{equation}
+则
+\begin{equation}
+  \|\nabla F(\theta_k)\|_2
+  \le
+  \frac{1}{1-\lambda_k\rho'\|\theta_k\|_\infty}
+  \|\nabla F_k(\theta_k)\|_2.
+  \label{eq:corollary-result}
+\end{equation}
+\end{corollary}
+
+推论~\ref{cor:true-gradient} 把动态目标的梯度界转换为原始目标的梯度界，但引入了额外条件。式~\eqref{eq:corollary-condition} 的第一项要求$v_k$的范数不超过梯度范数的常数倍，原论文认为这在训练后期、参数变化缓慢时是合理的，并且在部分网络上观察到$\rho'$接近1。第二项要求$\lambda_k\rho'\|\theta_k\|_\infty<1$；因为$\lambda_k$通常很小、参数分量有界，这一条件也被认为在实际训练中容易满足；但是，这些条件并不是由假设~\ref{ass:smooth} 和~\ref{ass:gradient} 自动推出的，而是额外的结构性假设；所以，定理~\ref{thm:nonconvex-constant} 的严格结论是“动态目标梯度小”，把它解释为原始目标的$\epsilon$-ASP时，应当同时引用推论~\ref{cor:true-gradient} 并说明其条件。
+
+从复杂度看，式~\eqref{eq:constant-T} 和式~\eqref{eq:constant-complexity} 在忽略$c_\infty$、$L$、$\sigma$、$\delta$等常数因子之后都是$O(\epsilon^{-4})$。这与非凸随机优化中已知的$\Omega(\epsilon^{-4})$下界在量级上是匹配的\cite{arjevani2023lower}。常数学习率情形下定理没有额外对数因子，对数因子出现在下一节的衰减学习率情形。定理~\ref{thm:nonconvex-constant} 的后两式分别说明，相邻迭代的$v_k$-加权距离和矩估计误差也受到控制，这为理解AdamW的稳定性以及一阶矩估计的有效性提供了补充信息。
+
+\subsection{一般非凸问题：衰减学习率}
+\label{sec:decay-lr}
+
+在实际中更常见的是衰减学习率。原论文的定理3给出的结果下面。
+
+\begin{theorem}[Zhou等，原文定理3]
+\label{thm:nonconvex-decay}
+假设~\ref{ass:smooth} 和~\ref{ass:gradient} 成立。令
+\begin{equation}
+  \eta_k=
+  \frac{\gamma\delta^{0.75}}
+  {2(c_\infty^2+\delta)^{0.25}L\sqrt{k+1}},
+  \qquad
+  \beta_{1,k}=\frac{\gamma}{\sqrt{k+1}},
+  \qquad
+  \beta_{2,k}=\beta_2\in(0,1),
+  \label{eq:decay-params}
+\end{equation}
+其中
+\begin{equation}
+  \gamma=
+  \max\left\{
+  1,
+  \frac{c_\infty^{0.25}L^{0.5}\Delta^{0.5}}
+  {\delta^{0.125}\sigma}
+  \right\},
+  \label{eq:decay-gamma}
+\end{equation}
+并令$\lambda_k=\lambda(1-\nu)^k$与式~\eqref{eq:lambda-schedule} 相同。为达到式~\eqref{eq:constant-result-1}--\eqref{eq:constant-result-3} 中把$\eta$替换为$\eta_1$后的结果，AdamW的随机梯度复杂度为
+\begin{equation}
+  O\left(
+  \max\left\{
+  \frac{c_\infty^{1.25}L^{0.5}\Delta^{0.5}\sigma}
+  {\delta^{0.625}\epsilon^4}
+  \log\frac{1}{\epsilon},
+  \frac{c_\infty\sigma^2}
+  {\delta^{0.5}\epsilon^4}
+  \log\frac{1}{\epsilon}
+  \right\}
+  \right).
+  \label{eq:decay-complexity}
+\end{equation}
+\end{theorem}
+
+式~\eqref{eq:decay-complexity} 中的$\log(1/\epsilon)$是显式的；衰减学习率情形下的复杂度是$O(\epsilon^{-4}\log(1/\epsilon))$，而不是不带对数因子的$O(\epsilon^{-4})$；这一点与常数学习率定理不同，也回应了“衰减学习率是否仍然可以达到$O(\epsilon^{-4})$”这个问题：忽略对数项时，它还是与$\epsilon^{-4}$的量级一致；严格比较则多出一个对数因子。原论文指出，因为$\delta$通常很小、$c_\infty$和$\sigma$不一定很小，式~\eqref{eq:decay-complexity} 中的常数因子可能比常数学习率情形更有利，所以在实际训练中衰减学习率往往表现得更好。但这是对具体常数和参数区的比较，不能替代最坏情形复杂度分析。
+
+定理~\ref{thm:nonconvex-decay} 中的学习率序列是$O(1/\sqrt{k+1})$，一阶矩衰减系数也随迭代减小；这种安排使早期步长较大、后期逐渐变小，同时让一阶矩在后期更依赖当前梯度。它不是任意选取的衰减策略，而是与证明中误差平衡相匹配的特定序列；如果使用其他衰减方式（比如分段常数或余弦衰减），定理的常数和复杂度不能直接套用，需要重新分析。这也提示，理论上的“衰减学习率收敛”与实践中“使用某个调度器”之间还是有距离。
+
+\subsection{PL条件下的函数值收敛}
+\label{sec:pl-results}
+
+PL条件把梯度范数和函数值间隙联系了起来，所以可以给出函数值意义上的收敛率。原论文把整个优化过程分成$K$个阶段，其中第$k$阶段要求达到
+\begin{equation}
+  \mathbb{E}[F_k(\theta_k)-F_k(\theta^*)]\le\epsilon_k,
+  \qquad
+  \epsilon_k=\frac{1}{2^k}\left[F_0(\theta_0)-F_0(\theta^*)\right].
+  \label{eq:stage-accuracy}
+\end{equation}
+在每个阶段内部运行AdamW，输出这个阶段序列的随机或加权平均。下面的定理同时覆盖常数学习率和衰减学习率这两种设定。
+
+\begin{theorem}[Zhou等，原文定理4]
+\label{thm:pl}
+假设~\ref{ass:smooth} 和~\ref{ass:gradient} 成立，且对每个阶段$k$，动态目标$F_k$满足假设~\ref{ass:pl} 中的$\mu$-PL条件。
+\begin{enumerate}[label=(\arabic*)]
+  \item 在常数学习率设定下，取
+  \begin{equation}
+    \eta_k\le
+    \frac{\delta^{1.25}\mu b\epsilon_k}
+    {12(c_\infty^2+\delta)^{0.75}\sigma^2L},
+    \qquad
+    \beta_{1,k}\le
+    \frac{\delta^{0.5}\mu b\epsilon_k}
+    {6(c_\infty^2+\delta)^{0.5}\sigma^2},
+    \qquad
+    \beta_{2,k}\in(0,1),
+    \label{eq:pl-constant-params}
+  \end{equation}
+  并令$\lambda_k=\lambda(1-\nu)^k$。则第$k$阶段至多需要
+  \begin{equation}
+    T_k=O\left(
+    \max\left\{
+    \frac{c_\infty^{2.5}L\sigma^2}
+    {\mu^2\delta^{1.25}b\epsilon_k},
+    \frac{c_\infty^2\sigma^2}
+    {\mu\delta b\epsilon_k}
+    \right\}
+    \right)
+    \label{eq:pl-constant-T}
+  \end{equation}
+  次迭代；$K$个阶段的总随机梯度复杂度为
+  \begin{equation}
+    O\left(
+    \max\left\{
+    \frac{c_\infty^{2.5}L\sigma^2}
+    {\mu^2\delta^{1.25}\epsilon},
+    \frac{c_\infty^2\sigma^2}
+    {\mu\delta\epsilon}
+    \right\}
+    \right),
+    \label{eq:pl-constant-total}
+  \end{equation}
+  并达到
+  \begin{equation}
+    \min_{1\le k\le K}
+    \mathbb{E}[F_k(\theta_k)-F_k(\theta^*)]\le\epsilon.
+    \label{eq:pl-result}
+  \end{equation}
+  \item 在衰减学习率设定下，取
+  \begin{equation}
+    \eta_{k,i}\le
+    \frac{\gamma\delta^{0.75}}
+    {2(c_\infty^2+\delta)^{0.25}L\sqrt{i+1}},
+    \qquad
+    \beta_{1,k,i}\le\frac{\gamma}{\sqrt{i+1}},
+    \qquad
+    \beta_{2,k,i}=\beta_{2,k}\in(0,1),
+    \label{eq:pl-decay-params}
+  \end{equation}
+  其中
+  \begin{equation}
+    \gamma=
+    \max\left\{
+    1,
+    \frac{(c_\infty^2+\delta)^{0.125}L^{0.5}b^{0.5}\epsilon_k^{0.5}}
+    {\delta^{0.125}\sigma}
+    \right\},
+    \label{eq:pl-decay-gamma}
+  \end{equation}
+  并令$\lambda_{k,i}=\lambda(1-\nu)^i$。则第$k$阶段至多需要
+  \begin{equation}
+    T_k=O\left(
+    \frac{c_\infty^{2.5}L\sigma^2}
+    {\mu^2\delta^{1.25}b\epsilon_k}
+    \right)
+    \label{eq:pl-decay-T}
+  \end{equation}
+  次迭代；$K$个阶段的总随机梯度复杂度为
+  \begin{equation}
+    O\left(
+    \frac{c_\infty^{2.5}L\sigma^2}
+    {\mu^2\delta^{1.25}\epsilon}
+    \right).
+    \label{eq:pl-decay-total}
+  \end{equation}
+\end{enumerate}
+\end{theorem}
+
+定理~\ref{thm:pl} 的结论是函数值间隙，而不是梯度范数。以常数学习率为例，总复杂度为$O(\epsilon^{-1})$；如果把函数值间隙$\epsilon$换算成梯度范数$\epsilon_g$，由PL条件有$\epsilon_g=O(\sqrt{\epsilon})$，对应的梯度复杂度为$O(\epsilon_g^{-2})$，优于一般非凸情形下的$O(\epsilon_g^{-4})$。这正是PL条件提供的额外结构：它排除了平坦平台和某些鞍点，使函数值可以以更快的速度接近最优；在衰减学习率情形下，常数学习率结果中的第二项被去掉了，总复杂度为$O(\epsilon^{-1})$，但这里的$\epsilon$还是是函数值间隙，不能直接与定理~\ref{thm:nonconvex-constant} 中的梯度范数$\epsilon$混用。
+
+PL结果的适用条件也更强；PL条件要求对每个阶段的动态目标$F_k$成立，而不是只对原始$F$成立；动态正则项随$v_k$和$\lambda_k$变化，所以这一假设并不自动由$F$的PL性推出。阶段数$K$需要满足$\epsilon_K\le\epsilon$，也就是$K\ge\log_2(\Delta/\epsilon)$；每个阶段的精度$\epsilon_k$又反过来影响学习率和迭代次数。定理中的常数依赖于$\mu$、$\delta$、$c_\infty$和$b$，这些量在实际网络中难以精确估计；所以，PL结果更适合解释AdamW在满足PL结构的问题上为什么可以获得更快的函数值收敛，而不适合作为任意深度网络的性能预测。
+
+\section{AdamW与Adam的理论区别}
+\label{sec:adamw-vs-adam}
+
+前述定理的共同点是：AdamW的收敛性是在动态目标$F_k$上建立的，而不是在原始损失$F$上建立的；这个区别并非证明技巧的偶然选择，而是解耦权重衰减的直接结果；为了把这一点看清楚，可以从式~\eqref{eq:dynamic-objective} 出发，来考察一步更新的近似最优性。
+
+把$F(\theta)$在$\theta_k$附近做一阶Taylor展开，并在$\theta_k$附近用$v_k$定义一个二次度量，则AdamW的一步更新近似为
+\begin{equation}
+  \theta_{k+1}
+  \approx
+  \arg\min_{\theta}
+  \left\{
+  F(\theta_k)
+  +\langle\nabla F(\theta_k),\theta-\theta_k\rangle
+  +\frac{1}{2\eta}\|\theta-\theta_k\|_{v_k}^2
+  +\frac{\lambda_k}{2}\|\theta\|_{v_k}^2
+  \right\}.
+  \label{eq:prox-step}
+\end{equation}
+对$\theta$求一阶条件，得到
+\begin{equation}
+  \theta_{k+1}
+  =
+  \frac{1}{1+\eta\lambda_k}
+  \left(\theta_k-\frac{\eta}{v_k}\odot\nabla F(\theta_k)\right).
+  \label{eq:prox-solution}
+\end{equation}
+当$\eta\lambda_k$很小时，有$1/(1+\eta\lambda_k)\approx 1-\eta\lambda_k$；再用$m_k$代替$\nabla F(\theta_k)$，便得到
+\begin{equation}
+  \theta_{k+1}
+  \approx
+  (1-\eta\lambda_k)\theta_k
+  -\eta\frac{m_k}{v_k},
+  \label{eq:prox-adamw}
+\end{equation}
+这正好就是AdamW的更新形式；这个推导说明，AdamW的权重衰减相当于在每一步对参数施加一个与$v_k$相关的二次正则项，而不是在原始目标里固定加入$\lambda\|\theta\|_2^2/2$；因为$v_k$依赖于历史梯度的二阶矩，所以动态正则项的形状会随着训练过程发生变化；这也使得AdamW的优化路径和稳定点与Adam+L2不同。
+
+Adam+L2的更新把$\lambda\theta$写进梯度，然后再写进$m_t$和$s_t$。它的目标是固定的$F(\theta)+\lambda\|\theta\|_2^2/2$，但更新并不是对这个目标做标准近端步，而是让正则化梯度经过自适应分母的缩放。Adam+L2的“目标”与“更新”之间还隔着一层坐标级预条件；AdamW的“目标”本身就是由更新诱导出来的动态目标。二者不能用“把L2系数换成权重衰减系数”互相转换；这个区别也解释了为什么AdamW中最优权重衰减与学习率之间的耦合会更弱：权重衰减不再进入二阶矩，因而不会用分母反过来改变自身的作用强度。
+
+原论文还从泛化的角度讨论了这种区别；在局部二次损失近似、梯度噪声服从高斯分布、Fisher矩阵近似Hessian等假设下，Zhou等利用随机微分方程和PAC-Bayes界来分析AdamW的后验协方差（这里把权重衰减记为常数$\lambda$），得到
+\begin{equation}
+  M_{\mathrm{AdamW}}
+  =\frac{\eta}{2b}
+  \left(QH_*+\lambda I\right)^{-1}
+  QH_*Q,
+  \qquad
+  Q=\operatorname{diag}\left(H_*^{-1/2}\right),
+  \label{eq:posterior-cov}
+\end{equation}
+其中$H_*$是最优点的Hessian，$b$是小批量大小；原论文指出，当$\lambda$增大且$QH_*+\lambda I$保持正定时，$M_{\mathrm{AdamW}}$的奇异值会减小，后验分布更集中；PAC-Bayes泛化界中的行列式和迹项也随之变化。原论文据此说明，适当的权重衰减可以降低泛化误差界，而$\lambda=0$时会退化为不含权重衰减的Adam；这个分析还比较了AdamW与Adam+L2的误差界，指出在Hessian奇异值较小、学习率较小等情况下，AdamW的界通常更小；这些结论为“解耦权重衰减可能改善泛化”提供了理论解释，但它们依赖局部二次近似、噪声分布以及Fisher/Hessian近似等假设，不能解读为AdamW在所有网络和数据上都优于Adam+L2。
+
+另外，原论文还用一个具体的最小二乘问题比较了AdamW与Adam+L2的收敛速度，结果显示，在相应学习率和权重衰减设置下，AdamW的收敛因子和噪声项具有更有利的阶\cite{zhou2024towards}；这个例子补充了非凸分析，说明二者的差异不只出现在复杂深度网络中，也出现在结构简单的线性模型里。它仍然是特定问题的结果，不能替代一般非凸定理，但有助于理解解耦权重衰减为什么会改变参数的演化。
+
+\section{小结}
+\label{sec:convergence-summary}
+
+这一章的收敛性分析可概括为三个方面；在$L$-平滑、随机梯度有界并且方差有界的假设下，AdamW在常数学习率下以$O(\epsilon^{-4})$的随机梯度复杂度达到动态目标的$\epsilon$-近似一阶稳定点；在衰减学习率下，复杂度为$O(\epsilon^{-4}\log(1/\epsilon))$，对数因子来自学习率和一阶矩衰减的调度。定理直接控制的是动态目标$F_k$的梯度；要得到原始目标$F$的梯度界，还需要额外的推论~\ref{cor:true-gradient} 条件；当动态目标满足PL条件时，函数值间隙的复杂度为$O(\epsilon^{-1})$，对应梯度范数尺度下的$O(\epsilon^{-2})$，体现了PL结构带来的加速；但这一条件比一般非凸假设更强，且施加在随迭代变化的$F_k$上。
+
+这些结果回答了“AdamW是否具有收敛保证”这个问题，但答案有明确边界：它们是在一组较强的假设和特定的参数调度下成立的，不能直接推广到任意网络、任意学习率或任意权重衰减策略。下一章将选取定理~\ref{thm:nonconvex-constant}，说明其证明中如何处理动态正则化、矩估计误差和自适应缩放。

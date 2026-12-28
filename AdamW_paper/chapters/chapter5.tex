@@ -1,0 +1,251 @@
+\chapter{仿真实验与结果分析}
+\label{chap:experiments}
+
+第三章和第四章的收敛性结论，建立在逐样本平滑、随机梯度有界且方差有界这些假设之上，还使用了几何衰减的权重衰减序列$\lambda_k=\lambda(1-\nu)^k$，以及与之匹配的学习率安排。实际训练中更常见的是权重衰减系数固定、学习率使用余弦调度、训练轮数也有限，这些设置并不满足定理的全部条件。所以这一章的实验不把“验证全部收敛定理”当作任务，而是从三个层面给出数值观察：二维问题上参数更新机制的差别，CIFAR-10上训练过程与泛化表现的差别，以及权重衰减系数变化时两种正则化实现的不同反应。这里的实验结论只对这一章设定的模型、数据和训练预算成立，不能直接推广为大模型训练中的普遍规律。
+
+\section{实验目的与整体设计}
+\label{sec:exp-design}
+
+\subsection{实验目的}
+\label{sec:exp-purpose}
+
+关于AdamW的讨论，很容易集中在“它是否比Adam更好”这个结果性问题上，但AdamW与Adam+L2的区别主要还在更新机制，前者把权重衰减写成独立于矩估计的乘性收缩，后者则把正则化梯度送进一阶矩和二阶矩。早期比较研究已经指出，自适应方法在部分图像分类任务上的测试性能，可能不如经过调参的SGD\cite{wilson2017marginal}；Loshchilov和Hutter则把注意力引到权重衰减的实现方式上\cite{loshchilov2017decoupled}。第二章已从公式上说明了这一区别，第三章又指出，AdamW的更新对应动态正则化目标$F_k$\cite{zhou2024towards}，而不是固定的$F(\theta)+\lambda\|\theta\|_2^2/2$；这些结论还需要数值层面的补充，才能看清它们在具体优化时的表现。
+
+这一章设置了三个实验。实验一在二维各向异性二次函数上直接观察Adam、Adam+L2和AdamW的轨迹，目的是把“L2梯度进入自适应分母”和“权重衰减独立于分母”这两种机制分开来看。实验二在CIFAR-10上使用ResNet-18，比较三种算法的训练损失、训练准确率、测试损失、测试准确率和泛化间隙，目的是看在数据、模型和训练预算相同的情况下，三种实现方式是否产生可重复的差异。实验三改变权重衰减系数$\lambda$，比较Adam+L2与AdamW的测试准确率和泛化间隙，目的是考察正则化强度变化时两种机制的响应是否一致。
+
+实验一的结果主要用来解释更新机制，实验二和实验三的结果用来描述训练表现。即使实验二中AdamW的测试准确率更高，也不能据此断言第三章的收敛率成立，因为第三章控制的是动态目标$F_k$的梯度，而这一章用的是固定$\lambda$和余弦学习率，两者在研究对象和条件上都不同。反过来，如果实验二中三种算法的差异很小，也不能因此否定解耦权重衰减的理论意义，因为有限轮数、特定网络和特定超参数下的经验结果，可以覆盖的参数区域其实很窄。
+
+\subsection{实验内容与对照方案}
+\label{sec:exp-comparison}
+
+三个实验使用相同的对照原则。Adam不加入任何权重衰减；Adam+L2在目标函数里加入$\lambda\|\theta\|_2^2/2$，并把正则化梯度送入Adam的矩估计；AdamW使用原始梯度的矩估计，在参数更新阶段再执行$(1-\eta\lambda)\theta$的乘性收缩。实验二和实验三中，Adam+L2用显式损失项实现，没有用 \texttt{torch.optim.Adam} 的 \texttt{weight\_decay} 参数来代表L2正则化。这样做是因为当前PyTorch的Adam实现把 \texttt{weight\_decay} 以$\lambda\theta$的形式加到梯度里，属于耦合实现；显式损失项能让“优化目标”和“更新规则”的对应关系更清楚\cite{loshchilov2017decoupled,kingma2014adam}；在实验使用的PyTorch 2.6中，Adam的更新源码用 \texttt{grad.add(param, alpha=weight\_decay)} 把权重衰减写进梯度，AdamW则用 \texttt{param.mul\_(1 - lr * weight\_decay)} 单独收缩参数；这个差别和第二章的公式一致。
+
+为了减少和算法无关的差异，三种算法使用相同的网络初始化、数据顺序、数据增强、批大小、学习率调度和评估方式。CIFAR-10实验中，bias和BatchNorm参数不参与权重衰减，Adam+L2的L2项和AdamW的 \texttt{weight\_decay} 都只作用于维度大于1的权重；这一处理与常见做法一致，也避免把归一化层的缩放参数纳入正则化而引入额外差异。每个Epoch结束后，训练集和测试集都在 \texttt{eval} 模式下评估；训练集评估使用未做随机增强的样本，所以训练准确率和测试准确率可以直接比较。每次运行自动保存配置、逐Epoch指标、最终指标和模型checkpoint，随机种子、设备与软件版本一并记录，便于复查。
+
+\section{低维优化问题的机制验证}
+\label{sec:exp-quadratic}
+
+\subsection{优化问题构造与实验设置}
+\label{sec:exp-quadratic-setup}
+
+实验一使用二维各向异性二次函数
+\begin{equation}
+  f(x,y)=\frac{1}{2}\left(x^2+100y^2\right),
+  \label{eq:exp-quadratic}
+\end{equation}
+初始参数取$\theta_0=(5,5)$，最优解是$(0,0)$；这个问题在两个坐标上的曲率相差100倍，梯度为$(x,100y)$，适合观察不同坐标上的自适应步长和参数收缩如何相互作用。实验中三种算法使用相同的学习率$\eta=0.05$、$\beta_1=0.9$、$\beta_2=0.999$、$\varepsilon=10^{-8}$，共迭代500步，权重衰减系数取$\lambda=0.1$。Adam不使用权重衰减；Adam+L2的优化目标为
+\begin{equation}
+  f_{\mathrm{reg}}(\theta)
+  =f(\theta)+\frac{\lambda}{2}\|\theta\|_2^2,
+  \label{eq:exp-quadratic-reg}
+\end{equation}
+它的梯度$g+\lambda\theta$在进入矩估计之前计算；AdamW的矩估计只使用$g$，权重衰减在参数更新阶段单独施加。
+
+实验同时记录原始目标$f(\theta)$和增广目标$f_{\mathrm{reg}}(\theta)$；对Adam+L2来说，$f_{\mathrm{reg}}$是实际优化目标；对Adam和AdamW来说，$f_{\mathrm{reg}}$只是便于对照的共同诊断量，并不是它们各自优化的目标。尤其不能把AdamW在$f_{\mathrm{reg}}$上的下降理解成它在最小化这个固定目标；因为最优解在原点，参数到最优解的距离等于$\|\theta\|_2$，实验同时记录参数范数和距离。
+
+为了确认三种算法的实现差异只来自正则化方式，实验用独立的标量实现把三种更新分别写出来，并在相同的初始点和梯度序列上与PyTorch的 \texttt{Adam}、\texttt{AdamW} 逐步比较。100步比较中，Adam实现和PyTorch的最大绝对误差为$4.9\times10^{-10}$，AdamW为$6.7\times10^{-16}$，可见手写更新与标准实现在数值上一致。
+
+\subsection{不同算法的参数更新轨迹}
+\label{sec:exp-quadratic-trajectory}
+
+图~\ref{fig:quad-trajectory} 给出三种算法在目标函数等高线上的参数轨迹。Adam与Adam+L2的轨迹几乎完全重合，AdamW则更快地趋向原点；这一现象需要从更新公式本身理解，而不能简单归结为“AdamW收敛更快”。
+
+对Adam+L2，增广目标的梯度为
+\begin{equation}
+  \nabla f_{\mathrm{reg}}(\theta)
+  =\left((1+\lambda)x,\ (100+\lambda)y\right)
+  =\left(1.1x,\ 100.1y\right).
+  \label{eq:exp-quadratic-grad}
+\end{equation}
+两个分量仍然分别与$x$、$y$成正比，只是比例常数有一些变化。Adam的坐标级更新近似为
+\begin{equation}
+  \theta_{t+1,i}
+  \approx \theta_{t,i}
+  -\eta\frac{\hat m_{t,i}}{\sqrt{\hat s_{t,i}}+\varepsilon},
+  \label{eq:exp-adam-update}
+\end{equation}
+当梯度方向不变时，把梯度整体乘以一个正数会同时改变$\hat m_{t,i}$和$\sqrt{\hat s_{t,i}}$，两者的比值近似不变；所以，L2梯度虽然进入了矩估计，却没有产生类似$(1-\eta\lambda)\theta$的显式收缩；它更多改变的是分母的尺度，并没有改变每一步的有效步长。AdamW的更新为
+\begin{equation}
+  \theta_{t+1}
+  =(1-\eta\lambda)\theta_t
+  -\eta\frac{\hat m_t}{\sqrt{\hat s_t}+\varepsilon},
+  \label{eq:exp-adamw-update}
+\end{equation}
+收缩项不经过自适应分母，所以直接作用于参数尺度。两种机制在无噪声的二次问题上，就产生了可观测的轨迹差异。
+
+从数值上看，Adam与Adam+L2的轨迹差异在$10^{-9}$以内，几乎可以看成同一条曲线。AdamW达到$\|\theta\|_2\le 0.1$需要151步，Adam与Adam+L2需要203步；达到$\|\theta\|_2\le 0.01$则分别需要195步和261步。第100步时，AdamW的参数范数为0.693，Adam与Adam+L2为1.587；相应的原始目标值分别为12.13和63.60；这些数字说明，AdamW的显式收缩确实改变了参数向原点移动的速度，而Adam+L2的L2项在这一特定问题上被自适应归一化大幅削弱了。
+
+这一结果并不说明L2正则化在Adam中完全无效。这里的梯度始终和参数同向且成比例，方向不变，所以归一化几乎把L2的尺度变化完全吸收了；对存在梯度噪声、参数方向变化或者不同层梯度尺度差异较大的网络，L2梯度会改变二阶矩的历史结构，进而影响后面的更新；这时Adam+L2的轨迹通常不会和Adam完全重合。实验一展示的只是这一机制在理想化二次问题上的极端情形，并不是对一般网络的断言。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.72\textwidth]{figures/fig5_1_trajectories.pdf}
+  \caption{二维各向异性二次函数上Adam、Adam+L2与AdamW的参数轨迹。圆点为初始参数，叉号为第500步的终点。}
+  \label{fig:quad-trajectory}
+\end{figure}
+
+\subsection{目标函数下降与参数变化分析}
+\label{sec:exp-quadratic-objective}
+
+图~\ref{fig:quad-objective} 同时给出原始目标$f(\theta)$和增广目标$f_{\mathrm{reg}}(\theta)$的变化。左图中三种算法的原始目标都单调下降，但AdamW下降得明显更快；右图中，Adam+L2的曲线才是实际优化目标，Adam和AdamW的曲线只是共同诊断量。初始时$f=1262.5$，$f_{\mathrm{reg}}=1265.0$，两者相差$2.5$；随着参数范数减小，增广项$0.5\lambda\|\theta\|_2^2$逐渐变小，$f_{\mathrm{reg}}$与$f$的差距也收窄。
+
+到第100步时，Adam和Adam+L2的$f$都是63.60，AdamW为12.13；Adam+L2的$f_{\mathrm{reg}}$为63.73，AdamW的诊断值$f_{\mathrm{reg}}$为12.15。到第500步，Adam与Adam+L2的$f$都降到$2.23\times10^{-14}$，AdamW为$4.95\times10^{-18}$；这些最终值都已经接近双精度计算的数值精度，再比较它们的相对大小就没有实际意义了。更有信息量的是到达相同参数尺度需要的步数，以及轨迹在早期阶段分开的方式。
+
+图~\ref{fig:quad-norm} 给出了参数范数的变化。AdamW的范数下降得更快，且与式~\eqref{eq:exp-adamw-update} 中的乘性收缩一致；Adam与Adam+L2的范数曲线几乎重合，这说明在这一问题上，L2梯度没有转化成额外的有效收缩。最终Adam与Adam+L2到最优解的距离为$2.97\times10^{-8}$，AdamW为$4.43\times10^{-10}$，三者都已经接近原点；因为常数学习率下三种算法最终都能把参数推到数值精度附近，实验一的结论应当落在“参数演化路径和到达速度不同”，而不是“AdamW最终一定取得更低的原始目标值”。
+
+AdamW在实验一中更低的$f$不能直接解释为“优化得更好”。AdamW的更新对应随二阶矩变化的动态正则化目标，而不是式~\eqref{eq:exp-quadratic-reg} 中的固定增广目标。它更快地缩小参数范数，部分原因正是权重衰减在直接收缩参数；这与Adam+L2在固定增广目标上做自适应下降是两种不同的问题。实验一的价值在于把这一区别变得可见，并为这一章后面的CIFAR-10比较提供一个机制层面的参照。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/fig5_2_objectives.pdf}
+  \caption{二维实验中原始目标与增广目标的变化。左图为$f(\theta)$，右图为$f(\theta)+\lambda\|\theta\|_2^2/2$；对Adam+L2而言右图是实际优化目标，对Adam和AdamW而言只是诊断量。}
+  \label{fig:quad-objective}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.72\textwidth]{figures/fig5_3_param_norm.pdf}
+  \caption{二维实验中参数范数$\|\theta\|_2$随迭代的变化。}
+  \label{fig:quad-norm}
+\end{figure}
+
+\section{CIFAR-10图像分类实验}
+\label{sec:exp-cifar}
+
+\subsection{数据集与模型设置}
+\label{sec:exp-cifar-setup}
+
+CIFAR-10有50,000张训练图像和10,000张测试图像，每张图像都是$32\times32$的RGB彩色图像，分为10个类别\cite{krizhevsky2009learning}。实验使用官方压缩包解压后的数据，训练集和测试集划分与官方一致。训练阶段使用RandomCrop(32, padding=4) 和RandomHorizontalFlip两种常见增强；测试阶段只做张量化和归一化。归一化均值和标准差取CIFAR-10的常用值$(0.4914,0.4822,0.4465)$和$(0.2470,0.2435,0.2616)$。
+
+模型为适配$32\times32$输入的ResNet-18\cite{he2016deep}。和ImageNet版本相比，第一层卷积改成了$3\times3$、步长为1，初始的最大池化层被移除，其余残差块和最后的全连接层保持标准结构，输出维度为10。三种算法共享同一份初始化权重：每个随机种子先生成一次ResNet-18的初始状态并保存，然后三种算法都从这个状态出发。这样可以排除初始化差异，把观测到的差别限制在优化器及其正则化方式上。
+
+权重衰减只作用在维度大于1的参数上，包括卷积核和全连接层的权重；bias和BatchNorm的缩放、平移参数不参与衰减。Adam+L2的显式L2项和AdamW的 \texttt{weight\_decay} 使用了同一套参数筛选规则；这个ResNet-18共有11,173,962个参数，其中9,610个bias和BatchNorm参数不参与衰减，其余11,164,352个权重参与衰减。训练集和测试集的评估都在 \texttt{eval} 模式下做，训练集评估不使用随机裁剪或翻转后的样本。训练损失报告交叉熵，L2项则单独记录；所以，表~\ref{tab:cifar-final} 中的训练损失是可比较的交叉熵，而不是Adam+L2的增广目标值。泛化间隙定义为训练准确率与测试准确率之差，均以百分比表示。
+
+\subsection{实验环境与参数配置}
+\label{sec:exp-cifar-env}
+
+实验在Windows 11、Python 3.12.3、PyTorch 2.6.0+cu118、torchvision 0.21.0+cu118和CUDA 11.8下完成，GPU是NVIDIA GeForce RTX 3050 Laptop GPU，显存为4 GB。训练使用了混合精度、cuDNN确定性算法和固定的随机种子；三种算法在每个种子下使用相同的数据顺序和增强随机流。为减少主进程加载数据对训练时间的占用，批次建立和随机增强都在设备端以向量化方式完成；数据还是由torchvision读取，增强类型、归一化均值和方差与标准torchvision管线一致。受显存和单次运行时间限制，实验二使用30个Epoch、批大小128、初始学习率0.001、$\beta_1=0.9$、$\beta_2=0.999$、$\varepsilon=10^{-8}$、权重衰减系数$10^{-4}$，学习率按余弦调度逐Epoch衰减到0。随机种子取42、123、2026，共完成$3\times3=9$次正式运行。
+
+任务建议的初始轮数为50，资源允许时可增加到100。本机单个30 Epoch训练大约需要22分钟，9次运行大约需要3.5小时；如果增加到50 Epoch，正式比较的耗时大约为5.8小时，再叠加实验三的敏感性分析，超出这次实验的时间预算。所以这里如实使用30 Epoch，并在结论中保留这一限制。30 Epoch足以观察三种算法在训练早期和中期的分化，但不代表它们已经训练到各自最佳的测试性能；余弦调度会在最后一个Epoch把学习率降到0，所以“最终”指标对应的是本轮预算下的最终状态，而不是无限训练后的收敛值。
+
+\subsection{不同优化算法的训练表现}
+\label{sec:exp-cifar-train}
+
+图~\ref{fig:cifar-train-loss} 给出了三种算法的训练损失随Epoch的变化。训练损失是在未增强训练集上评估的交叉熵，不包含Adam+L2的L2项。三条曲线都呈现先快后慢的下降，差异主要出现在中后期。每个Epoch的评估使用完整训练集，训练损失会同时受到拟合程度和余弦学习率的影响；在调度后期，学习率趋近于0，损失下降速度自然也就变慢。阴影表示三个随机种子的标准差，阴影宽度用于判断算法差异是否超出种子波动。
+
+因为Adam+L2的优化目标是交叉熵加L2项，而图中报告的是交叉熵，Adam+L2的早期训练损失可能高于Adam，但最终不一定；这也不等于它的优化效果更差。以随机种子42的第1个Epoch为例，Adam的交叉熵为1.2019，诊断用的L2项为0.4599，两者相加为1.6618；Adam+L2的交叉熵为1.3389，L2项为0.3253，实际增广目标为1.6643。两个增广目标比较接近，交叉熵的差异主要来自参数范数不同。到第30个Epoch，Adam+L2的训练损失为0.0090，低于Adam的0.0108；测试准确率为92.86\%，高于Adam的92.16\%；泛化间隙为6.87个百分点，低于Adam的7.51个百分点；这个例子也说明，比较三种算法的时候需要把交叉熵损失和实际优化目标区分开，也需要看完整训练过程，而不能只凭早期曲线或单一指标下结论；表~\ref{tab:cifar-final} 中的训练损失是可比较的交叉熵，不能直接当成Adam+L2的优化目标值。L2项的绝对值还会随参数数目增加而增大，$\lambda=10^{-4}$并不意味着这个项在数值上一定很小；随机种子42的Adam最终模型中，诊断L2项为1.84，而交叉熵为0.0108。
+
+参数范数的变化也可以从诊断L2项上看出来。随机种子42的Adam模型中，这一项从第1个Epoch的0.46增至第30个Epoch的1.84；Adam+L2的这个项从第1个Epoch的0.33降至第30个Epoch的0.16。前者说明无权重衰减时参数范数会持续增长，后者说明显式L2项在抑制参数范数。AdamW的这个项变化将在后文和测试表现一起讨论。
+
+这种参数范数差异，在训练早期也会反映到测试准确率上。以随机种子42为例，Adam+L2在第1个Epoch的测试准确率为54.72\%，比Adam的58.07\% 低了约3.4个百分点；到第7至8个Epoch，差距缩小到0.3个百分点左右。显式L2项在早期抑制了拟合，随着训练做，模型逐渐适应增广目标，测试准确率的差距随之缩小；这个例子也提示，单看前几个Epoch的曲线容易把暂时的正则化代价误判成稳定的性能差异。
+
+和Adam+L2不同，在随机种子42上，AdamW在第1个Epoch的测试准确率为59.63\%，高于Adam的58.07\%。AdamW的权重衰减不会进入矩估计，在训练早期它的收缩强度较小，更新更接近没有权重衰减的Adam；显式L2项则直接改变梯度，这可能使显式L2项更早地表现出正则化代价；这个对比和实验一中AdamW的收缩独立于分母、Adam+L2的L2梯度被归一化的观察一致，但具体到CIFAR-10，还是需结合后续Epoch的结果判断。
+
+到第30个Epoch时，AdamW的测试准确率为92.38\%，介于Adam的92.16\% 和Adam+L2的92.86\% 之间；它的诊断L2项为1.83，与Adam的1.84接近；这说明在$\lambda=10^{-4}$、学习率$10^{-3}$的设定下，解耦权重衰减对参数范数的影响还比较小。按照AdamW的更新式，每步的乘性收缩因子为$1-\eta\lambda=1-10^{-7}$，30个Epoch共约$1.17\times10^4$步，累积收缩约为0.9988；这一量级不足以把AdamW的诊断L2项从1.84降到Adam+L2的0.16附近。两者的有效正则化强度并不相同。
+
+三次随机种子的均值和标准差见表~\ref{tab:cifar-final}，Adam、Adam+L2、AdamW的训练损失分别为$0.01072\pm0.00005$、$0.00824\pm0.00068$、$0.01033\pm0.00081$，训练准确率分别为$99.68\pm0.01$、$99.75\pm0.02$、$99.70\pm0.02$。Adam+L2的训练损失最低，训练准确率最高，不过三者的差距很小；训练准确率都接近99.7\%，说明30个Epoch之后，模型对训练集的拟合都已比较充分。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/fig5_4_train_loss.pdf}
+  \caption{三种优化算法在CIFAR-10上的训练损失变化。曲线为三次随机种子的均值，阴影为标准差；训练损失是在未增强训练集上评估的交叉熵。}
+  \label{fig:cifar-train-loss}
+\end{figure}
+
+\subsection{测试性能与泛化表现分析}
+\label{sec:exp-cifar-test}
+
+图~\ref{fig:cifar-test-acc} 和图~\ref{fig:cifar-test-loss} 分别给出测试准确率和测试损失的变化，图~\ref{fig:cifar-train-test} 比较最后一个Epoch的训练准确率与测试准确率，表~\ref{tab:cifar-final} 汇总最终指标。测试集的评估在 \texttt{eval} 模式下做，不使用随机增强。测试准确率在训练前期上升较快，后期受学习率衰减和模型选择影响，曲线可能会出现小幅波动；测试损失则对错误样本的置信度更敏感，所以其变化不一定和准确率完全同步。
+
+比较最终指标时，需要同时看均值和标准差；如果两个算法均值的差异小于各自的标准差，或者三种算法的误差范围明显重叠，就不能只凭这三次运行断言某一算法更优。训练准确率高而测试准确率不高，可能说明模型更多地记住了训练样本；训练准确率和测试准确率都较高，才能说明拟合和泛化都较好。泛化间隙把这两个方面放在同一个尺度上，但它只反映训练集和测试集准确率的差，并不反映测试损失或类别层面的差异，所以需要和表~\ref{tab:cifar-final} 中的其他指标一起看。
+
+三种算法共享网络、数据和训练预算，差别只在正则化进入更新的方式。AdamW的收缩不经过自适应分母，所以它的有效正则化强度更直接地受$\lambda$控制；Adam+L2的L2梯度则是与普通梯度一起进入一阶、二阶矩的，实际作用会随坐标的梯度尺度变化。实验二中三者的测试准确率差异不大，Adam+L2的均值略高；在这种情况下，需要结合训练损失、测试损失和泛化间隙判断，而不能只凭测试准确率下结论。
+
+以随机种子42为例，Adam的最终测试准确率为92.16\%，测试损失为0.3514，泛化间隙为7.51个百分点；Adam+L2的最终测试准确率为92.86\%，测试损失为0.3234，泛化间隙为6.87个百分点。Adam+L2在这个随机种子上测试准确率更高、测试损失更低、泛化间隙更小，且其诊断L2项为0.16，远低于Adam的1.84。这和显式L2项抑制参数范数、降低训练集过拟合的解释是一致的；不过，这只是单个随机种子上的结果，最终判断应看表~\ref{tab:cifar-final} 中的均值和标准差。
+
+AdamW在同一随机种子上的最终测试准确率为92.38\%，测试损失为0.3459，泛化间隙为7.29个百分点；它的诊断L2项为1.83，和Adam比较接近；在这个随机种子上三种算法的测试准确率从高到低为Adam+L2、AdamW、Adam，诊断L2项从低到高也恰好是Adam+L2、AdamW、Adam。较低L2项与较高测试准确率在这个随机种子上同时出现，但二者只是相关关系，不能据此推断因果；一种可能的解释是，在相同$\lambda$下，Adam+L2的有效正则化要比AdamW更强，对应更小的参数范数和更轻的训练集过拟合。
+
+从表~\ref{tab:cifar-final} 的三次随机种子均值来看，Adam+L2的测试准确率为$92.84\pm0.22$，AdamW为$92.40\pm0.09$，Adam为$92.30\pm0.13$；Adam+L2的测试损失（$0.3295\pm0.0175$）和泛化间隙（$6.91\pm0.23$）也最低。按同一随机种子配对，Adam+L2相对AdamW的测试准确率差值为$+0.48$、$+0.28$、$+0.54$个百分点，三个种子都是正的；AdamW相对Adam的差值为$+0.22$、$-0.08$、$+0.16$个百分点，均值约$+0.10$，方向不完全一致；这说明在这个设定下，Adam+L2的测试准确率优势比AdamW更稳定，但三个随机种子的样本量仍然很小，差值也与标准差同量级，不能据此作强统计结论。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/fig5_5_test_acc.pdf}
+  \caption{三种优化算法在CIFAR-10测试集上的准确率变化。曲线为三次随机种子的均值，阴影为标准差。}
+  \label{fig:cifar-test-acc}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/fig5_6_test_loss.pdf}
+  \caption{三种优化算法在CIFAR-10测试集上的交叉熵损失变化。曲线为三次随机种子的均值，阴影为标准差。}
+  \label{fig:cifar-test-loss}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\textwidth]{figures/fig5_7_train_test_acc.pdf}
+  \caption{三种优化算法在最后一个Epoch的训练准确率与测试准确率对比。柱高为三次随机种子的均值，误差棒为标准差，柱下数字为泛化间隙的均值。}
+  \label{fig:cifar-train-test}
+\end{figure}
+
+\input{figures/table5_1}
+
+\section{权重衰减系数敏感性分析}
+\label{sec:exp-wd}
+
+\subsection{实验设置}
+\label{sec:exp-wd-setup}
+
+实验三沿用了实验二的网络、数据划分、增强方式、批大小、初始学习率、矩估计系数和余弦调度，只改变权重衰减系数，取
+\begin{equation}
+  \lambda\in\{0,\ 10^{-5},\ 10^{-4},\ 10^{-3},\ 10^{-2}\}.
+  \label{eq:exp-lambdas}
+\end{equation}
+对每个$\lambda$，分别运行Adam+L2和AdamW。受时间预算限制，实验三使用10个Epoch、随机种子42，其他设置与实验二相同；所以它的结果用于观察趋势，不用于和实验二的30 Epoch结果做严格的数值对齐。每个$\lambda$下两个算法单独运行，网络初始化、数据顺序和增强随机流还是按相同种子固定。实验二的随机种子42结果已经显示，在$\lambda=10^{-4}$下Adam+L2和AdamW的诊断L2项分别为0.16和1.83，说明同一名义$\lambda$对应的有效正则化强度并不相同；实验三会对这一差异做系统考察。
+
+当$\lambda=0$时，Adam+L2的显式L2项为零，AdamW的 \texttt{weight\_decay} 也为零，二者都退化为无权重衰减的Adam；为了避免实现上出现不一致，实验在正式运行前做了$\lambda=0$的检查：在相同种子、相同初始化和相同数据顺序下，两个实现经过1个Epoch后的训练损失、训练准确率、测试损失和测试准确率一致。正式实验中还是保留$\lambda=0$的两次运行，这样在完整训练时继续核对这一点。正式结果中，$\lambda=0$的两次运行在第10个Epoch的测试准确率均为89.14\%，泛化间隙均为4.91个百分点，逐Epoch的指标一致。
+
+\subsection{不同权重衰减系数下的实验结果}
+\label{sec:exp-wd-results}
+
+图~\ref{fig:wd-test-acc} 和图~\ref{fig:wd-gap} 分别给出了不同$\lambda$下的测试准确率和泛化间隙，表~\ref{tab:wd-sensitivity} 给出了对应的最终数值；因为实验三使用单次随机种子和10个Epoch，这些曲线用于观察趋势，不用于判断统计明显性。$\lambda=0$时Adam+L2与AdamW都退化为无权重衰减的Adam，理论上应有相同结果；这个点也可以作为实现一致性的检查。
+
+从表~\ref{tab:wd-sensitivity} 和图~\ref{fig:wd-test-acc} 看，$\lambda=0$时两种算法的测试准确率均为89.14\%；$\lambda=10^{-5}$时Adam+L2为89.77\%，AdamW为89.14\%；$\lambda=10^{-4}$时分别为89.59\% 和89.48\%；$\lambda=10^{-3}$时分别为89.54\% 和89.25\%；$\lambda=10^{-2}$时Adam+L2降至85.81\%，AdamW还是为89.46\%。Adam+L2在$10^{-5}$附近达到最高，之后缓慢下降，在$10^{-2}$时出现明显欠拟合；AdamW的测试准确率在89.14\% 至89.48\% 之间变化，在较大$\lambda$下更为稳定。
+
+图~\ref{fig:wd-gap} 显示，Adam+L2的泛化间隙从$\lambda=0$的4.91个百分点降至$\lambda=10^{-2}$的2.82个百分点，AdamW的间隙则在4.59至4.91个百分点之间波动。$\lambda=10^{-2}$时Adam+L2的间隙最低，但它的测试准确率也最低；这说明间隙缩小并不必然意味着泛化更好，模型可能只是训练和测试都变差了，进入了欠拟合区域。与此同时，AdamW在$\lambda=10^{-2}$下的诊断L2项达到了76.7，而Adam+L2为0.25，两者的参数范数差异比较大；相同名义$\lambda$在两种实现中对应的有效正则化强度并不相同。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\textwidth]{figures/fig5_8_wd_test_acc.pdf}
+  \caption{不同权重衰减系数下Adam+L2与AdamW的测试准确率。实验使用10个Epoch和单个随机种子。}
+  \label{fig:wd-test-acc}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\textwidth]{figures/fig5_9_wd_gap.pdf}
+  \caption{不同权重衰减系数下Adam+L2与AdamW的泛化间隙。实验使用10个Epoch和单个随机种子。}
+  \label{fig:wd-gap}
+\end{figure}
+
+\input{figures/table5_2}
+
+综合来看，Adam+L2在较小$\lambda$下测试准确率略高，但在$\lambda=10^{-2}$时明显欠拟合；AdamW的测试准确率对$\lambda$不那么敏感，在较大$\lambda$下保持稳定；这个结果和实验二的观察是一致的：相同$\lambda$下Adam+L2的有效正则化强于AdamW；因为实验三只有单次随机种子和10个Epoch，不能据此判断哪种实现普遍更好，也不能确定最优$\lambda$；它说明的是两种机制对$\lambda$的响应不同，调参时应分别标定。
+
+\subsection{实验结果讨论}
+\label{sec:exp-wd-discussion}
+
+从更新公式看，AdamW的权重衰减项为$\eta\lambda\theta$，它的强度不经过$\sqrt{\hat s_t}$；Adam+L2的$\lambda\theta$进入一阶、二阶矩，实际作用会同时受到分子和分母的影响；所以，改变$\lambda$时，AdamW的参数收缩强度更容易按照$\lambda$线性解释，而Adam+L2的有效正则化会随梯度二阶矩的历史而变化；这个区别和实验一的观察一致：在梯度与参数成比例的二次问题上，Adam+L2的L2梯度被归一化吸收，AdamW的收缩则直接改变参数范数。实验二也给出了一个直接例子：在相同$\lambda=10^{-4}$下，Adam+L2的诊断L2项为0.16，AdamW为1.83，说明名义上相同的$\lambda$在两种实现中的有效正则化强度并不相同。
+
+实验三的结果和上面机制一致：在$\lambda=10^{-5}$和$10^{-4}$下，Adam+L2的测试准确率分别为89.77\% 和89.59\%，高于AdamW的89.14\% 和89.48\%；在$\lambda=10^{-2}$下，Adam+L2的测试准确率降至85.81\%，训练准确率降至88.63\%，而AdamW还是为89.46\% 和94.22\%；这说明Adam+L2的有效正则化随$\lambda$增强得更快，在过大$\lambda$下容易欠拟合；AdamW的解耦收缩在高$\lambda$下还是保持较好的拟合和泛化平衡；这个对比不能被解释为AdamW在所有$\lambda$下更好，因为在较小$\lambda$下Adam+L2的测试准确率更高。更稳妥的结论是，两种实现的有效正则化强度不同，最优$\lambda$需要分别选择，不能把Adam的 \texttt{weight\_decay} 或者AdamW的$\lambda$直接套用到另一种实现。
+
+\section{本章小结}
+\label{sec:exp-summary}
+
+这一章用三个实验对Adam、Adam+L2和AdamW的更新机制与训练表现做了数值上的观察。实验一在二维各向异性二次函数上显示，Adam+L2的L2梯度在自适应归一化下和Adam的轨迹比较接近，而AdamW的独立收缩更直接地改变了参数范数；这一结果把“L2进入矩估计”和“权重衰减独立于矩估计”的差别具体化。实验二在CIFAR-10上比较三种算法的训练损失、训练准确率、测试损失、测试准确率和泛化间隙，并给出三个随机种子的均值和标准差。实验三改变权重衰减系数，考察Adam+L2与AdamW的测试准确率和泛化间隙随$\lambda$的变化。
+
+实验二的三次随机种子均值显示，Adam+L2的测试准确率最高（$92.84\pm0.22$），AdamW为$92.40\pm0.09$，Adam为$92.30\pm0.13$；Adam+L2的测试损失（$0.3295\pm0.0175$）和泛化间隙（$6.91\pm0.23$）也最低。按同一随机种子配对，Adam+L2相对AdamW的测试准确率在三个种子下都是正的，但差值约为0.3至0.5个百分点，与标准差同量级，不能作强统计结论。
+
+实验三显示，Adam+L2的测试准确率在$\lambda=10^{-5}$附近最高（89.77\%），在$\lambda=10^{-2}$时降到了85.81\%；AdamW的测试准确率在89.14\% 至89.48\% 之间，在较大$\lambda$下更为稳定。$\lambda=0$时两者一致（89.14\%）；这说明两种机制对$\lambda$的响应不同，最优$\lambda$不能直接互换。
+
+这些实验有较明确的边界。CIFAR-10主实验使用30个Epoch和三个随机种子，敏感性实验使用10个Epoch和单个随机种子；训练中使用的是固定权重衰减和余弦学习率，而不是第三章的几何衰减调度。实验只覆盖ResNet-18和CIFAR-10，没有把SGD+Momentum包含进来，也没有覆盖其他数据集和模型。所以这一章的结果适合用来理解三种实现方式的机制差异以及特定设定下的训练表现，不适合用来证明或反驳第三章的收敛定理，也不适合直接外推为大模型训练中的普遍规律。
