@@ -1,18 +1,5 @@
-\chapter{AdamW的收敛性分析}
+﻿\chapter{AdamW的收敛性分析}
 \label{chap:convergence}
-
-这一章主要依据Zhou等（2024）发表在IEEE Transactions on Pattern Analysis and Machine Intelligence上的工作\cite{zhou2024towards}；这篇文章在随机非凸优化框架下对AdamW做了分析，给出了常数学习率、衰减学习率以及PL条件下的收敛结论，并用动态正则化目标解释AdamW与Adam之间的行为差异。下面先给出问题定义和分析假设，再陈述主要结果，最后讨论这些结果与Adam的关系；为了避免和标准实现相混淆，这一章沿用原论文的理论形式，即把一阶矩和二阶矩分别记为$m_k$和$n_k$，并取$m_0=g_0$、$n_0=g_0^2$，不显式做偏差修正。具体更新为
-\begin{equation}
-  m_k=(1-\beta_1)m_{k-1}+\beta_1g_k,\qquad
-  n_k=(1-\beta_2)n_{k-1}+\beta_2g_k^2,
-  \label{eq:theoretical-moments}
-\end{equation}
-\begin{equation}
-  v_k=\sqrt{n_k+\delta},\qquad
-  \theta_{k+1}=(1-\eta\lambda_k)\theta_k-\eta\frac{m_k}{v_k}.
-  \label{eq:theoretical-update}
-\end{equation}
-这种写法与第二章算法~\ref{alg:adamw} 的初始化方式不同，引用后面的定理时需要注意。
 
 \section{优化问题定义}
 \label{sec:problem}
